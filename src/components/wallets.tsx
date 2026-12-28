@@ -118,9 +118,9 @@ export function Backup({ empty = false }: { empty?: boolean }) {
     <div className="mt-6 border-t border-line pt-5 text-sm">
       {!empty && (
         <p className="mb-4 max-w-2xl leading-relaxed text-muted">
-          Your wallets, plan and history are saved in this browser only. Clearing its data deletes them, and Safari may do so
-          after about a week without a visit. A backup also moves them to another device; the file lists your addresses, so
-          keep it private.
+          Your wallets, plan and history are saved in this browser. Clearing its data deletes them, and Safari may do so after
+          about a week without a visit. A backup also moves them to another device. The file lists your addresses and can
+          control your iPhone alerts, so keep it private.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

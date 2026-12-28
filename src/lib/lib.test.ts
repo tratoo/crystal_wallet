@@ -4,6 +4,7 @@ import { clmmPosition } from "./clmm";
 import { familyOfSymbol } from "./families";
 import { change, thin, totals, type Snapshot } from "./history";
 import { buildPortfolio } from "./portfolio";
+import { judge } from "./server/monitor";
 import { rebalance } from "./rebalance";
 import type { Plan, RawLeg, RawPosition, Wallet } from "./types";
 
@@ -156,5 +157,26 @@ describe("history", () => {
     const recent = every5m.map((s) => ({ ...s, ts: s.ts + 19 * DAY }));
     expect(thin(recent, now)).toHaveLength(24);
     expect(thin([{ ts: 0, worth: {} }], now)).toEqual([]);
+  });
+});
+
+describe("server checks", () => {
+  const heavy = build([pos("wallet", [btc(1.4)]), pos("wallet", [usd(30_000)])]);
+  const start = { alertState: {}, failures: 0, pending: [], lastOk: null };
+  const ok = { portfolio: heavy, problems: [] };
+  const broken = { portfolio: heavy, problems: [{ walletId: 1, what: "Aave" }] };
+  it("never suggests a trade from an incomplete reading, and says so once", () => {
+    let state: Parameters<typeof judge>[0] = start;
+    for (let i = 0; i < 5; i++) state = judge(state, plan, broken, i);
+    expect(state.pending).toEqual([]);
+    for (let i = 5; i < 20; i++) state = judge(state, plan, broken, i);
+    expect(state.pending.map((p) => p.kind)).toEqual(["monitor"]);
+    expect(state.lastOk).toBeNull();
+  });
+  it("alerts on a complete one and recovers", () => {
+    const state = judge({ ...start, failures: 9 }, plan, ok, 5);
+    expect(state).toMatchObject({ failures: 0, lastOk: 5 });
+    expect(state.pending[0].title).toBe("Sell 0.4 BTC");
+    expect(judge({ ...state, pending: [] }, plan, ok, 6).pending).toEqual([]);
   });
 });

@@ -16,6 +16,8 @@ export interface Saved {
   nextId: number;
   /** The last complete reading, and which wallets and tokens it was for. */
   last: { of: string; at: number; portfolio: Portfolio } | null;
+  /** Set while phone alerts are on. The key is what lets this browser change or stop them. */
+  phone: { key: string; topic: string; synced: string | null } | null;
 }
 
 const KEY = "crystal";
@@ -30,6 +32,7 @@ const EMPTY: Saved = {
   history: [],
   nextId: 1,
   last: null,
+  phone: null,
 };
 
 const backupSchema = z.object({
@@ -37,6 +40,10 @@ const backupSchema = z.object({
   tokens: z.array(tokenSchema).max(MAX_TOKENS),
   plan: planSchema,
   history: z.array(z.object({ ts: z.number(), worth: z.record(z.string(), z.number()) })),
+  phone: z
+    .object({ key: z.string().regex(/^[0-9a-f]{64}$/), topic: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) })
+    .nullable()
+    .default(null),
 });
 
 let cache: { raw: string | null; value: Saved } | null = null;
@@ -122,8 +129,8 @@ export const recordWorth = (s: Saved, worth: Record<number, number>, now: number
   thin([...s.history, { ts: now, worth }], now);
 
 export function backup(): string {
-  const { wallets, tokens, plan, history } = load();
-  return JSON.stringify({ wallets, tokens, plan, history });
+  const { wallets, tokens, plan, history, phone } = load();
+  return JSON.stringify({ wallets, tokens, plan, history, phone: phone && { key: phone.key, topic: phone.topic } });
 }
 
 export function restore(text: string) {
@@ -135,5 +142,11 @@ export function restore(text: string) {
   }
   if (!parsed.success) throw new Error("That file isn't a Crystal backup.");
   const data = parsed.data;
-  update(() => ({ ...EMPTY, ...data, nextId: Math.max(0, ...data.wallets.map((w) => w.id)) + 1 }));
+  update((s) => ({
+    ...EMPTY,
+    ...data,
+    // Dropping this browser's own key would leave its alerts running with no way to stop them.
+    phone: data.phone ? { ...data.phone, synced: null } : s.phone,
+    nextId: Math.max(0, ...data.wallets.map((w) => w.id)) + 1,
+  }));
 }

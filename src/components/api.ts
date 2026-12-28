@@ -1,10 +1,18 @@
-export async function api<T>(path: string, body: unknown): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method: "GET" | "POST" | "PUT" | "DELETE" = "POST",
+  key?: string,
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(key ? { authorization: `Bearer ${key}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error("Can't reach Crystal's server. Check your connection and try again.");

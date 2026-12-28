@@ -16,18 +16,26 @@ Use `npm run dev` while changing code, `npm test` for the tests, and `npm run ty
 
 ## Where your data lives
 
-Wallets, plan, alerts and history are saved in your browser's local storage. The server reads the blockchain for the addresses the page sends, answers, and stores nothing, so there is no login. It does keep blockchain reads in memory for a minute or so to go easy on the public nodes.
+Wallets, plan, alerts and history are saved in your browser's local storage. Unless you turn on iPhone alerts, the server reads the blockchain for the addresses the page sends, answers, and stores nothing, so there is no login. It does keep blockchain reads in memory for a minute or so to go easy on the public nodes.
 
 - Wallets are checked every five minutes **while the page is open**.
 - Browsers don't share storage, and clearing site data deletes it. Use **Save backup** and **Restore backup** under Wallets to move or keep your data.
 - The server and the services below can see the addresses while they're being read.
 
+## iPhone alerts
+
+Optional, and the only part that stores anything on the server: your addresses, added tokens, plan and [ntfy](https://ntfy.sh) topic, but not wallet names. The browser makes a random key that is the only way to change or stop them; the server keeps just its hash. Turning alerts off deletes the data, and so do 90 days without opening Crystal.
+
+The server then checks every five minutes, whether or not the page is open, as long as it's running. If checks fail for half an hour, it tells you.
+
 ## Host it
 
-It runs on any Node host, with no database or disk:
+Without iPhone alerts it runs on any Node host, with no database or disk:
 
 - Build: `npm ci --include=dev && npm run build`
 - Start: `npx next start -H 0.0.0.0` (`npm start` only accepts connections from the same machine)
+
+For iPhone alerts, also set `CRYSTAL_DB` to a file on a disk that survives restarts, and use a host that never sleeps. On Render that's a paid instance with a disk mounted at `/var/data` and `CRYSTAL_DB=/var/data/alerts.db`. Run one instance only, or alerts are sent twice.
 
 Each visitor is limited to 60 lookups a minute, and everyone together to 600.
 
@@ -55,11 +63,17 @@ All optional environment variables:
 
 - `ETHEREUM_RPC_URL`, `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, `OPTIMISM_RPC_URL`, `POLYGON_RPC_URL`, `SOLANA_RPC_URL`: your own nodes. The default public ones are rate limited, Solana's especially.
 
+- `CRYSTAL_DB`: file for iPhone alerts. Hosted servers don't offer them until it's set; `npm start` and `npm run dev` use `data/alerts.db`, which git ignores.
+- `NTFY_URL`: your own ntfy server instead of ntfy.sh.
+- `MAX_WATCHES`: how many people can have iPhone alerts on at once. Default 50.
+
 ## API
 
-The page uses these JSON routes, and an iPhone app can too. All are `POST` and none keep anything.
+The page uses these JSON routes, and an iPhone app can too. These are `POST` and keep nothing.
 
 - `/api/portfolio`: `{ wallets: [{ id, address, kind }], tokens }` to balances, loans, pools and any problems
 - `/api/history`: `{ range, netWorth, holdings }` to what those holdings were worth in the past
 - `/api/resolve`: `{ address }` to a checked address, from an address or `.eth` name
 - `/api/token`: `{ chain, address }` to a token's symbol
+
+`/api/alerts` manages iPhone alerts, with `Authorization: Bearer <64 hex characters>`: `GET` for status, `PUT` `{ wallets, tokens, plan, topic }` to start or change, `DELETE` to stop, and `POST /api/alerts/test`.
