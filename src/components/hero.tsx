@@ -72,7 +72,7 @@ function Advice({ r, plan, portfolio }: { r: Rebalance; plan: Plan; portfolio: P
   if (!plan.active)
     return (
       <p>
-        Choose the share you want and Crystal will tell you when to trade.{" "}
+        Choose the share you want and Crystal Wallet will tell you when to trade.{" "}
         <a href="#plan" className="text-ink underline underline-offset-4">
           Set your target
         </a>
