@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { capitalize, fmtAmount, fmtPrice, fmtUsd } from "@/lib/format";
+import { capitalize, fmtAmount, fmtPct, fmtPrice, fmtUsd } from "@/lib/format";
 import { liquidation } from "@/lib/liquidation";
 import type { Leg, Loan, PoolRange, Portfolio, Position, Wallet } from "@/lib/types";
 import { Dot, Section } from "./ui";
@@ -69,7 +69,14 @@ function LoanCard({ loan, positions, wallet, minHealth }: {
       </div>
       {borrowed.length > 0 && (
         <div className="mt-5 space-y-2">
-          <h4 className="text-sm text-muted">Borrowed</h4>
+          <div className="flex justify-between gap-4 text-sm text-muted">
+            <h4>Borrowed</h4>
+            {limit && (
+              <span className="tabular-nums">
+                <span className="text-ink">{fmtPct(limit.borrowedPct)}</span> of supplied, limit {fmtPct(limit.limitPct)}
+              </span>
+            )}
+          </div>
           {borrowed.map((l) => (
             <LegRow key={l.priceId} leg={l} negative />
           ))}
