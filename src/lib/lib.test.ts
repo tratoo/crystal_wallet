@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { conditions, dueAlerts } from "./alerts";
+import { clmmPosition } from "./clmm";
+import { familyOfSymbol } from "./families";
+import { buildPortfolio } from "./portfolio";
+import { rebalance } from "./rebalance";
+import type { Plan, RawLeg, RawPosition, Wallet } from "./types";
+
+const plan: Plan = { active: true, targetPct: 50, bandPct: 5, minTradeUsd: 100, minHealth: 1.5, ntfyTopic: "" };
+const wallet: Wallet = { id: 1, label: "w", address: "0x", kind: "evm" };
+const prices = { btc: 50_000, usd: 1, "coingecko:bitcoin": 50_000 };
+const btc = (amount: number): RawLeg => ({ priceId: "btc", symbol: "WBTC", amount, family: "BTC" });
+const usd = (amount: number): RawLeg => ({ priceId: "usd", symbol: "USDC", amount, family: "STABLE" });
+const pos = (kind: RawPosition["kind"], legs: RawLeg[], more: Partial<RawPosition> = {}): RawPosition => ({
+  id: `${kind}${legs[0].symbol}`,
+  kind,
+  protocol: "Aave",
+  chain: "ethereum",
+  legs,
+  ...more,
+});
+const build = (positions: RawPosition[], health: number | null = 2) =>
+  buildPortfolio(
+    [{ wallet, sections: [{ positions, loans: [{ id: "L", protocol: "Aave", chain: "ethereum", health }] }] }],
+    prices,
+  );
+
+describe("portfolio", () => {
+  it("subtracts debt from net worth and exposure", () => {
+    const p = build([pos("supplied", [btc(1)], { loanId: "L" }), pos("borrowed", [usd(20_000)], { loanId: "L" })]);
+    expect(p.netWorth).toBe(30_000);
+    expect(p.exposure).toMatchObject({ BTC: 50_000, STABLE: -20_000 });
+    expect(p.loans[0]).toMatchObject({ collateralUsd: 50_000, debtUsd: 20_000 });
+  });
+  it("weights interest rates by value", () => {
+    const { interest } = build([
+      pos("supplied", [btc(1)], { apy: 0.01 }),
+      pos("supplied", [usd(50_000)], { apy: 0.03 }),
+      pos("borrowed", [usd(20_000)], { apy: 0.05 }),
+    ]);
+    expect(interest.earnedRate).toBeCloseTo(0.02);
+    expect(interest.earnedUsd).toBeCloseTo(2000);
+    expect(interest).toMatchObject({ paidRate: 0.05, paidUsd: 1000 });
+    expect(build([pos("wallet", [btc(1)])]).interest.paidRate).toBeNull();
+  });
+  it("counts both sides of a pool, and its fees", () => {
+    const p = build([pos("pool", [btc(0.1), usd(5000)], { fees: [usd(10)] })]);
+    expect(p.netWorth).toBe(10_010);
+    expect(p.exposure.BTC).toBe(5000);
+    expect(p.uncollectedFees).toBe(10);
+  });
+  it("reports verified tokens without a price but tolerates unverified ones", () => {
+    const x: RawLeg = { priceId: "x", symbol: "X", amount: 1, family: "OTHER" };
+    expect(build([pos("wallet", [x])]).unpriced).toEqual(["X"]);
+    expect(build([pos("wallet", [{ ...x, unverified: true }])]).unpriced).toEqual([]);
+  });
+});
+
+describe("rebalance", () => {
+  it("sells down to target when bitcoin is overweight", () => {
+    const r = rebalance(build([pos("wallet", [btc(1.4)]), pos("wallet", [usd(30_000)])]), plan)!;
+    expect(r.action).toBe("sell");
+    expect(r.weightPct).toBeCloseTo(70);
+    expect(r.tradeUsd).toBeCloseTo(-20_000);
+    expect(r.tradeBtc).toBeCloseTo(-0.4);
+  });
+  it("buys when underweight and says how much stablecoin is missing", () => {
+    const r = rebalance(build([pos("wallet", [btc(0.2)]), pos("supplied", [usd(90_000)])]), plan)!;
+    expect(r).toMatchObject({ action: "buy", shortfallUsd: 40_000 });
+  });
+  it("holds inside the band and below the smallest trade", () => {
+    expect(rebalance(build([pos("wallet", [btc(1.04)]), pos("wallet", [usd(50_000)])]), plan)!.action).toBe("hold");
+    expect(rebalance(build([pos("wallet", [usd(50)])]), plan)!.action).toBe("hold");
+  });
+  it("gives trigger prices that land exactly on the band", () => {
+    const r = rebalance(build([pos("wallet", [btc(1)]), pos("wallet", [usd(50_000)])]), plan)!;
+    const weightAt = (price: number) => (price / (price + 50_000)) * 100;
+    expect(weightAt(r.sellAbove!)).toBeCloseTo(55);
+    expect(weightAt(r.buyBelow!)).toBeCloseTo(45);
+  });
+  it("has no answer when debts exceed assets", () => {
+    expect(rebalance(build([pos("borrowed", [usd(5)])]), plan)).toBeNull();
+  });
+});
+
+describe("alerts", () => {
+  const heavy = build([pos("wallet", [btc(1.4)]), pos("wallet", [usd(30_000)])]);
+  const H = 3_600_000;
+  it("stays silent about trades until a plan is saved", () => {
+    expect(conditions(heavy, { ...plan, active: false })).toEqual([]);
+    expect(conditions(heavy, plan)[0].title).toBe("Sell 0.4 BTC");
+  });
+  it("alerts once, reminds after a day, and doesn't flap", () => {
+    const c = conditions(heavy, plan);
+    const first = dueAlerts(c, {}, 0);
+    expect(first.alerts).toHaveLength(1);
+    const second = dueAlerts(c, first.state, H);
+    expect(second.alerts).toHaveLength(0);
+    expect(dueAlerts(c, second.state, 24 * H).alerts).toHaveLength(1);
+    const cleared = dueAlerts([], second.state, 2 * H);
+    expect(dueAlerts(c, cleared.state, 3 * H).alerts).toHaveLength(0);
+    expect(dueAlerts(c, cleared.state, 7 * H).alerts).toHaveLength(1);
+  });
+  it("escalates when a loan nears liquidation", () => {
+    const loan = (h: number) =>
+      conditions(
+        build([pos("supplied", [btc(1)], { loanId: "L" }), pos("borrowed", [usd(20_000)], { loanId: "L" })], h),
+        { ...plan, active: false },
+      );
+    expect(loan(2)).toEqual([]);
+    const low = dueAlerts(loan(1.3), {}, 0);
+    expect(low.alerts).toHaveLength(1);
+    expect(dueAlerts(loan(1.05), low.state, H).alerts[0].title).toMatch(/liquidation/);
+  });
+});
+
+describe("pools", () => {
+  // Uniswap v3 whitepaper maths at price 1, range ±100 ticks.
+  const base = { liquidity: 10n ** 24n, tickLower: -100, tickUpper: 100, decimals0: 18, decimals1: 18 };
+  it("splits evenly at the middle and is one-sided outside", () => {
+    const mid = clmmPosition({ ...base, sqrtPrice: 1 });
+    expect(mid.amount0).toBeCloseTo(mid.amount1);
+    expect(mid.range.inRange).toBe(true);
+    const below = clmmPosition({ ...base, sqrtPrice: 0.9 });
+    expect(below.amount1).toBe(0);
+    expect(below.amount0).toBeGreaterThan(0);
+    expect(below.range.inRange).toBe(false);
+    expect(clmmPosition({ ...base, sqrtPrice: 1.1 }).amount0).toBe(0);
+  });
+});
+
+it("classifies symbols", () => {
+  const cases = {
+    WBTC: "BTC", cbBTC: "BTC", tBTC: "BTC", LBTC: "BTC", wstETH: "ETH", weETH: "ETH", ETHx: "ETH", JITOSOL: "SOL",
+    USDC: "STABLE", sUSDe: "STABLE", "USD₮0": "STABLE", DAI: "STABLE", "PT-sUSDE-1": "OTHER", LINK: "OTHER", EURC: "OTHER",
+  };
+  for (const [symbol, family] of Object.entries(cases)) expect(familyOfSymbol(symbol), symbol).toBe(family);
+});
