@@ -14,7 +14,22 @@ npm start        # http://127.0.0.1:3000
 
 Use `npm run dev` while changing code, `npm test` for the tests, and `npm run typecheck`.
 
-Wallets are checked every five minutes **only while the server is running**. For alerts around the clock, run it on a machine that stays on. There is no login, so it listens on this computer only. Put it behind authentication before exposing it to a network.
+## Where your data lives
+
+Wallets, plan, alerts and history are saved in your browser's local storage. The server reads the blockchain for the addresses the page sends, answers, and stores nothing, so there is no login. It does keep blockchain reads in memory for a minute or so to go easy on the public nodes.
+
+- Wallets are checked every five minutes **while the page is open**.
+- Browsers don't share storage, and clearing site data deletes it. Use **Save backup** and **Restore backup** under Wallets to move or keep your data.
+- The server and the services below can see the addresses while they're being read.
+
+## Host it
+
+It runs on any Node host, with no database or disk:
+
+- Build: `npm ci --include=dev && npm run build`
+- Start: `npx next start -H 0.0.0.0` (`npm start` only accepts connections from the same machine)
+
+Each visitor is limited to 60 lookups a minute, and everyone together to 600.
 
 ## What it reads
 
@@ -32,16 +47,19 @@ Not read: Morpho, Compound, Uniswap v2 and v4, Aerodrome, pool positions staked 
 
 Bitcoin's share is all bitcoin (wrapped, lent, in pools, minus borrowed) divided by net worth. When the share leaves `target ± drift`, the trade is `target × net worth − bitcoin held`, assuming you swap against stablecoins.
 
-If any read fails, the last good figures are shown and rebalance and loan alerts wait until a complete check succeeds. After half an hour of failures you get an alert about that instead.
+If any read fails, the last good figures are shown and alerts wait until a complete check succeeds.
 
 ## Settings
 
 All optional environment variables:
 
 - `ETHEREUM_RPC_URL`, `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, `OPTIMISM_RPC_URL`, `POLYGON_RPC_URL`, `SOLANA_RPC_URL`: your own nodes. The default public ones are rate limited, Solana's especially.
-- `NTFY_URL`: your own ntfy server instead of ntfy.sh.
-- `CRYSTAL_DB`: database file. Default `data/crystal.db`, which git ignores.
 
 ## API
 
-The web page uses these JSON routes, and an iPhone app can too: `GET /api/portfolio`, `POST /api/refresh`, `PUT /api/plan`, `GET /api/history?range=7d|1m|3m|1y&basis=recorded|past-prices`, `POST /api/wallets`, `DELETE /api/wallets/:id`, `POST /api/tokens`, `DELETE /api/tokens/:id`, `POST /api/test-alert`.
+The page uses these JSON routes, and an iPhone app can too. All are `POST` and none keep anything.
+
+- `/api/portfolio`: `{ wallets: [{ id, address, kind }], tokens }` to balances, loans, pools and any problems
+- `/api/history`: `{ range, netWorth, holdings }` to what those holdings were worth in the past
+- `/api/resolve`: `{ address }` to a checked address, from an address or `.eth` name
+- `/api/token`: `{ chain, address }` to a token's symbol

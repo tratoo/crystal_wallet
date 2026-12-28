@@ -1,4 +1,4 @@
-import type { HistoryPoint, Portfolio } from "../types";
+import type { HistoryPoint } from "../types";
 import { SPOT_IDS, type Prices } from "../portfolio";
 
 const BASE = "https://coins.llama.fi";
@@ -40,9 +40,8 @@ const RANGES = {
   "1y": { days: 365, span: 366, period: "1d" },
 } as const;
 export type Range = keyof typeof RANGES;
-export const isRange = (s: string | null): s is Range => !!s && s in RANGES;
-export const rangeDays = (r: Range) => RANGES[r].days;
 
+const MAX_SERIES = 500;
 const cache = new Map<string, { at: number; series: [number, number][] }>();
 
 async function priceSeries(id: string, range: Range): Promise<[number, number][]> {
@@ -55,8 +54,14 @@ async function priceSeries(id: string, range: Range): Promise<[number, number][]
     `${BASE}/chart/${id}?start=${start}&span=${span}&period=${period}`,
   );
   const series = (coins[id]?.prices ?? []).map((p): [number, number] => [p.timestamp * 1000, p.price]);
+  if (cache.size >= MAX_SERIES) cache.delete(cache.keys().next().value!);
   cache.set(key, { at: Date.now(), series });
   return series;
+}
+
+export interface PastHoldings {
+  netWorth: number;
+  holdings: { priceId: string; amount: number; usd: number }[];
 }
 
 /**
@@ -64,7 +69,7 @@ async function priceSeries(id: string, range: Range): Promise<[number, number][]
  * Not a record of the past: trades, deposits and pool rebalancing are ignored,
  * and assets under 1% of the portfolio are held at today's price.
  */
-export async function pastPrices(p: Portfolio, range: Range): Promise<HistoryPoint[]> {
+export async function pastPrices(p: PastHoldings, range: Range): Promise<HistoryPoint[]> {
   const gross = p.holdings.reduce((t, h) => t + Math.abs(h.usd), 0);
   const main = p.holdings.filter((h) => Math.abs(h.usd) > gross * 0.01).slice(0, 15);
   if (!main.length) return [];

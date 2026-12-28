@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { conditions, dueAlerts } from "./alerts";
 import { clmmPosition } from "./clmm";
 import { familyOfSymbol } from "./families";
+import { change, thin, totals, type Snapshot } from "./history";
 import { buildPortfolio } from "./portfolio";
 import { rebalance } from "./rebalance";
 import type { Plan, RawLeg, RawPosition, Wallet } from "./types";
 
-const plan: Plan = { active: true, targetPct: 50, bandPct: 5, minTradeUsd: 100, minHealth: 1.5, ntfyTopic: "" };
+const plan: Plan = { active: true, targetPct: 50, bandPct: 5, minTradeUsd: 100, minHealth: 1.5 };
 const wallet: Wallet = { id: 1, label: "w", address: "0x", kind: "evm" };
 const prices = { btc: 50_000, usd: 1, "coingecko:bitcoin": 50_000 };
 const btc = (amount: number): RawLeg => ({ priceId: "btc", symbol: "WBTC", amount, family: "BTC" });
@@ -135,4 +136,25 @@ it("classifies symbols", () => {
     USDC: "STABLE", sUSDe: "STABLE", "USD₮0": "STABLE", DAI: "STABLE", "PT-sUSDE-1": "OTHER", LINK: "OTHER", EURC: "OTHER",
   };
   for (const [symbol, family] of Object.entries(cases)) expect(familyOfSymbol(symbol), symbol).toBe(family);
+});
+
+describe("history", () => {
+  const DAY = 86_400_000;
+  const now = 800 * DAY;
+  it("doesn't count an added wallet as a gain", () => {
+    const history: Snapshot[] = [
+      { ts: now - 10 * DAY, worth: { 1: 100 } },
+      { ts: now - 5 * DAY, worth: { 1: 110, 2: 1000 } },
+    ];
+    expect(change(history, { 1: 120, 2: 1010 }, 30, now)).toEqual({ usd: 30, since: now - 10 * DAY });
+    expect(change(history.slice(1), { 1: 120 }, 4, now)).toBeNull();
+    expect(totals(history, 0).map((p) => p.value)).toEqual([100, 1110]);
+  });
+  it("thins older readings and keeps the newest of each step", () => {
+    const every5m = Array.from({ length: 24 }, (_, i) => ({ ts: now - 20 * DAY + i * 300_000, worth: { 1: i } }));
+    expect(thin(every5m, now).map((s) => s.worth[1])).toEqual([11, 23]);
+    const recent = every5m.map((s) => ({ ...s, ts: s.ts + 19 * DAY }));
+    expect(thin(recent, now)).toHaveLength(24);
+    expect(thin([{ ts: 0, worth: {} }], now)).toEqual([]);
+  });
 });

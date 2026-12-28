@@ -1,4 +1,4 @@
-import type { Family, Holding, Interest, Leg, Loan, Portfolio, Position, RawLeg, Section, Wallet } from "./types";
+import type { Family, Holding, Interest, Leg, Loan, Portfolio, Position, RawLeg, Section, WalletRef } from "./types";
 
 export type Prices = Record<string, number>;
 
@@ -21,7 +21,7 @@ function yearlyInterest(positions: Position[]): Interest {
 }
 
 export function buildPortfolio(
-  data: { wallet: Wallet; sections: Section[] }[],
+  data: { wallet: WalletRef; sections: Section[] }[],
   prices: Prices,
 ): Portfolio {
   const unpriced = new Set<string>();

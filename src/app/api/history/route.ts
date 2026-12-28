@@ -1,23 +1,31 @@
-import type { NextRequest } from "next/server";
-import { listSnapshots } from "@/lib/server/db";
-import { fail } from "@/lib/server/http";
-import { portfolioForHistory } from "@/lib/server/monitor";
-import { isRange, pastPrices, rangeDays } from "@/lib/server/prices";
+import { z } from "zod";
+import { fail, readBody } from "@/lib/server/http";
+import { overLimit } from "@/lib/server/limit";
+import { pastPrices } from "@/lib/server/prices";
 
-export async function GET(request: NextRequest) {
-  const range = request.nextUrl.searchParams.get("range");
-  const basis = request.nextUrl.searchParams.get("basis");
-  if (!isRange(range)) return fail(400, "Unknown range.");
-  if (basis === "recorded") {
-    const span = rangeDays(range) * 86_400_000;
-    return Response.json(listSnapshots(Date.now() - span, Math.max(60_000, Math.floor(span / 400))));
-  }
-  const portfolio = portfolioForHistory();
-  if (!portfolio) return Response.json([]);
+const schema = z.object({
+  range: z.enum(["7d", "1m", "3m", "1y"]),
+  netWorth: z.number(),
+  holdings: z
+    .array(
+      z.object({
+        priceId: z.string().max(100).regex(/^[a-z]+:[A-Za-z0-9-]+$/),
+        amount: z.number(),
+        usd: z.number(),
+      }),
+    )
+    .max(20),
+});
+
+export async function POST(request: Request) {
+  const { data, error } = await readBody(request, schema);
+  if (error) return error;
+  const limited = overLimit(request);
+  if (limited) return limited;
   try {
-    return Response.json(await pastPrices(portfolio, range));
-  } catch (error) {
-    console.error("[crystal] Past prices:", error);
+    return Response.json(await pastPrices(data, data.range));
+  } catch (e) {
+    console.error("[crystal] Past prices:", e instanceof Error ? e.message : e);
     return fail(502, "Past prices aren't available right now.");
   }
 }

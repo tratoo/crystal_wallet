@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtUsd, fmtUsdShort } from "@/lib/format";
-import type { HistoryPoint } from "@/lib/types";
+import { totals, type Snapshot } from "@/lib/history";
+import type { HistoryPoint, Portfolio } from "@/lib/types";
 import { api } from "./api";
 
 const RANGES = ["7d", "1m", "3m", "1y"] as const;
+const DAYS = { "7d": 7, "1m": 30, "3m": 90, "1y": 365 };
 const BASES = [
   { id: "past-prices", label: "Today's holdings" },
   { id: "recorded", label: "Recorded" },
@@ -31,25 +33,30 @@ function Toggle<T extends string>(props: { label: string; value: T; options: { i
   );
 }
 
-export function HistoryChart({ netWorth }: { netWorth: number }) {
+export function HistoryChart({ portfolio, history, now }: { portfolio: Portfolio; history: Snapshot[]; now: number }) {
+  const { netWorth } = portfolio;
   const [range, setRange] = useState<Range>("3m");
   const [basis, setBasis] = useState<Basis>("past-prices");
   const [result, setResult] = useState<{ key: string; points: HistoryPoint[]; error?: string } | null>(null);
-  const key = `${basis}|${range}`;
+  // The past-price line only needs redrawing when the range changes, not on every check.
+  const [charted] = useState(portfolio);
 
   useEffect(() => {
+    if (basis === "recorded") return;
     let live = true;
-    api<HistoryPoint[]>(`history?range=${range}&basis=${basis}`).then(
-      (points) => live && setResult({ key, points }),
-      (e: Error) => live && setResult({ key, points: [], error: e.message }),
+    const holdings = charted.holdings.slice(0, 20).map(({ priceId, amount, usd }) => ({ priceId, amount, usd }));
+    api<HistoryPoint[]>("history", { range, netWorth: charted.netWorth, holdings }).then(
+      (points) => live && setResult({ key: range, points }),
+      (e: Error) => live && setResult({ key: range, points: [], error: e.message }),
     );
     return () => {
       live = false;
     };
-  }, [range, basis, key]);
+  }, [range, basis, charted]);
 
-  const loading = result?.key !== key;
-  const points = loading ? [] : result.points;
+  const recorded = basis === "recorded";
+  const loading = !recorded && result?.key !== range;
+  const points = recorded ? totals(history, now - DAYS[range] * 86_400_000) : loading ? [] : (result?.points ?? []);
   const change = points.length > 1 ? points[points.length - 1].value - points[0].value : null;
   const spanDays = points.length > 1 ? (points[points.length - 1].ts - points[0].ts) / 86_400_000 : 0;
   const tick = (ts: number) =>
@@ -142,15 +149,14 @@ export function HistoryChart({ netWorth }: { netWorth: number }) {
           <p className="grid h-full place-items-center px-6 text-center text-sm text-muted">
             {loading
               ? "Loading…"
-              : (result?.error ??
-                (basis === "recorded"
-                  ? "Crystal records your net worth every five minutes while it runs. The line appears after the second check."
-                  : "There are no past prices for these holdings."))}
+              : recorded
+                ? "Crystal records your net worth every five minutes while this page is open. The line appears after the second check."
+                : (result?.error ?? "There are no past prices for these holdings.")}
           </p>
         )}
       </div>
       <p className="mt-4 border-t border-line pt-4 text-sm text-muted">
-        {basis === "recorded"
+        {recorded
           ? "What your wallets were actually worth each time Crystal checked. Adding a wallet shows up as a jump."
           : "What the holdings and debts you have today would have been worth at past prices. Your real balance was different if you traded or moved funds."}
       </p>

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
-import type { Dashboard, Plan } from "@/lib/types";
-import { api } from "./api";
+import { savePlan } from "@/lib/client/use-checks";
+import { planSchema } from "@/lib/schema";
+import type { Plan } from "@/lib/types";
 import { Section } from "./ui";
 
 const FIELDS = [
@@ -15,48 +16,34 @@ const FIELDS = [
 const noChange = () => () => {};
 const permissionNow = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
-export function PlanForm({ plan, onDone }: { plan: Plan; onDone: (d: Dashboard) => void }) {
+export function PlanForm({ plan }: { plan: Plan }) {
   const [form, setForm] = useState(() => ({
     targetPct: String(plan.targetPct),
     bandPct: String(plan.bandPct),
     minTradeUsd: String(plan.minTradeUsd),
     minHealth: String(plan.minHealth),
-    ntfyTopic: plan.ntfyTopic,
   }));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<string | null>(null);
   const initialPermission = useSyncExternalStore(noChange, permissionNow, () => "unsupported");
   const permission = asked ?? initialPermission;
 
-  const act = async (work: () => Promise<string>) => {
-    setBusy(true);
-    setStatus(null);
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = planSchema.safeParse({
+      active: true,
+      targetPct: Number(form.targetPct),
+      bandPct: Number(form.bandPct),
+      minTradeUsd: Number(form.minTradeUsd),
+      minHealth: Number(form.minHealth),
+    });
+    if (!parsed.success) return setStatus({ ok: false, text: parsed.error.issues[0].message });
     try {
-      setStatus({ ok: true, text: await work() });
+      savePlan(parsed.data);
+      setStatus({ ok: true, text: "Plan saved." });
     } catch (e) {
       setStatus({ ok: false, text: (e as Error).message });
     }
-    setBusy(false);
-  };
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    void act(async () => {
-      onDone(
-        await api<Dashboard>("plan", "PUT", {
-          targetPct: Number(form.targetPct),
-          bandPct: Number(form.bandPct),
-          minTradeUsd: Number(form.minTradeUsd),
-          minHealth: Number(form.minHealth),
-          ntfyTopic: form.ntfyTopic,
-        }),
-      );
-      return "Plan saved.";
-    });
-  };
-  const suggestTopic = () => {
-    const bytes = crypto.getRandomValues(new Uint8Array(12));
-    setForm({ ...form, ntfyTopic: `crystal-${Array.from(bytes, (b) => (b % 36).toString(36)).join("")}` });
   };
 
   return (
@@ -89,31 +76,10 @@ export function PlanForm({ plan, onDone }: { plan: Plan; onDone: (d: Dashboard) 
           ))}
         </div>
 
-        <div className="mt-8 grid gap-8 border-t border-line pt-6 lg:grid-cols-2">
-          <div className="text-sm">
-            <label htmlFor="topic">iPhone notifications</label>
-            <p className="mt-1 mb-3 leading-relaxed text-muted">
-              Install the free ntfy app, subscribe to this topic, then send a test. Alerts pass through ntfy.sh, and anyone
-              who knows the topic can read them, so use a random one.
-            </p>
-            <div className="flex gap-2">
-              <input
-                id="topic"
-                className="field"
-                placeholder="No topic yet"
-                autoComplete="off"
-                spellCheck={false}
-                value={form.ntfyTopic}
-                onChange={(e) => setForm({ ...form, ntfyTopic: e.target.value })}
-              />
-              <button type="button" className="btn-quiet" onClick={suggestTopic}>
-                Create one
-              </button>
-            </div>
-          </div>
+        <div className="mt-8 border-t border-line pt-6">
           <div className="text-sm">
             <h3>Browser notifications</h3>
-            <p className="mt-1 mb-3 leading-relaxed text-muted">Shown on this computer while Crystal is open in a tab.</p>
+            <p className="mt-1 mb-3 leading-relaxed text-muted">Shown on this device while Crystal is open in a tab.</p>
             {permission === "granted" ? (
               <p className="flex h-10 items-center text-up">● On</p>
             ) : permission === "denied" ? (
@@ -129,19 +95,7 @@ export function PlanForm({ plan, onDone }: { plan: Plan; onDone: (d: Dashboard) 
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-6">
-          <button className="btn-main" disabled={busy}>
-            Save plan
-          </button>
-          {plan.ntfyTopic && plan.ntfyTopic === form.ntfyTopic && (
-            <button
-              type="button"
-              className="btn-quiet"
-              disabled={busy}
-              onClick={() => act(async () => (await api("test-alert", "POST"), "Test sent. It should reach your phone in a few seconds."))}
-            >
-              Send test to iPhone
-            </button>
-          )}
+          <button className="btn-main">Save plan</button>
           <span role="status" className={`text-sm ${status?.ok ? "text-up" : "text-down"}`}>
             {status?.text}
           </span>

@@ -1,7 +1,8 @@
 import { FAMILY_NAME } from "@/lib/families";
 import { fmtAmount, fmtBtc, fmtPct, fmtPrice, fmtUsd } from "@/lib/format";
 import { rebalance, type Rebalance } from "@/lib/rebalance";
-import type { Dashboard, Family, Plan, Portfolio } from "@/lib/types";
+import type { Change } from "@/lib/history";
+import type { Family, Plan, Portfolio } from "@/lib/types";
 import { FAMILY_COLOR, Stat } from "./ui";
 
 function Headline({ r, plan }: { r: Rebalance | null; plan: Plan }) {
@@ -99,8 +100,19 @@ function Advice({ r, plan, portfolio }: { r: Rebalance; plan: Plan; portfolio: P
   );
 }
 
-export function Hero({ portfolio: p, plan, change }: { portfolio: Portfolio; plan: Plan; change: Dashboard["change30d"] }) {
-  const r = rebalance(p, plan);
+export function Hero({
+  portfolio: p,
+  plan,
+  change,
+  complete,
+}: {
+  portfolio: Portfolio;
+  plan: Plan;
+  change: Change | null;
+  /** False when some reads failed: the amounts are shown, but no trade is suggested from them. */
+  complete: boolean;
+}) {
+  const r = complete ? rebalance(p, plan) : null;
   const assets = p.byKind.wallet + p.byKind.staked + p.byKind.supplied + p.byKind.pool;
   const healths = p.loans.flatMap((l) => (l.health === null ? [] : [l.health]));
   const lowest = healths.length ? Math.min(...healths) : null;
@@ -109,7 +121,13 @@ export function Hero({ portfolio: p, plan, change }: { portfolio: Portfolio; pla
   return (
     <div className="grid gap-12 lg:grid-cols-[1.1fr_1fr] lg:gap-20">
       <div>
-        <Headline r={r} plan={plan} />
+        {complete ? (
+          <Headline r={r} plan={plan} />
+        ) : (
+          <h1 className="text-4xl leading-[1.15] font-light tracking-tight text-balance">
+            Not everything could be read yet.
+          </h1>
+        )}
         {r && (
           <>
             <ShareBar r={r} plan={plan} />
@@ -128,7 +146,7 @@ export function Hero({ portfolio: p, plan, change }: { portfolio: Portfolio; pla
             <span className={change.usd >= 0 ? "text-up" : "text-down"}>
               {change.usd >= 0 ? "↑" : "↓"} {fmtUsd(Math.abs(change.usd))}
             </span>{" "}
-            since {new Date(change.since).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
+            since {new Date(change.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
           </div>
         )}
         <div className="mt-7 grid grid-cols-2 gap-6 border-t border-line pt-6 sm:grid-cols-3">
