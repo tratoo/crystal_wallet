@@ -20,12 +20,12 @@ function LegRow({ leg, negative }: { leg: Leg; negative?: boolean }) {
   );
 }
 
-function LimitRow({ label, now, children }: { label: string; now: string; children: ReactNode }) {
+function LimitRow({ label, now, children }: { label: string; now?: string; children: ReactNode }) {
   return (
     <div className="flex justify-between gap-4">
       <dt className="text-muted">{label}</dt>
       <dd className="text-right tabular-nums">
-        {children} <span className="text-muted">(now {now})</span>
+        {children} {now && <span className="text-muted">(now {now})</span>}
       </dd>
     </div>
   );
@@ -78,7 +78,7 @@ function LoanCard({ loan, positions, wallet, minHealth }: {
       {limit && (
         <div className="mt-5 border-t border-line pt-4 text-sm">
           <dl className="space-y-2">
-            <LimitRow label="Liquidation value" now={fmtUsd(loan.collateralUsd)}>
+            <LimitRow label="Liquidated if supplied falls to">
               {fmtUsd(limit.collateralUsd)}
             </LimitRow>
             {limit.price && (
@@ -176,7 +176,7 @@ export function Positions({ portfolio: p, wallets, minHealth }: {
     <Section
       id="positions"
       title="Loans and pools"
-      note="Reads Aave, Spark, Uniswap v3, Kamino, Orca and Raydium. Loan health is collateral against debt: at 1 the loan gets liquidated. The liquidation value is what your collateral would be worth at that point."
+      note="Reads Aave, Spark, Uniswap v3, Kamino, Orca and Raydium. Loan health is collateral against debt: at 1 the loan gets liquidated."
     >
       {loans.length + pools.length === 0 ? (
         <p className="panel px-5 py-8 text-sm text-muted">No open loans or pool positions in these wallets.</p>
