@@ -117,43 +117,41 @@ export interface Portfolio {
 }
 
 export interface Plan {
-  /** False until the user saves a plan; no rebalance alerts are sent before that. */
+  /** False until the user saves a plan; no rebalance alerts are shown before that. */
   active: boolean;
   targetPct: number;
   bandPct: number;
   minTradeUsd: number;
   minHealth: number;
-  ntfyTopic: string;
 }
 
 export interface Alert {
   id: number;
   ts: number;
-  kind: "rebalance" | "health" | "range" | "monitor" | "test";
+  kind: "rebalance" | "health" | "range" | "monitor";
   title: string;
   message: string;
-  delivery: "none" | "pending" | "sent" | "failed";
 }
 
 export interface CustomToken {
-  id: number;
   chain: ChainId;
   address: string;
   symbol: string;
 }
 
-export interface Dashboard {
-  wallets: Wallet[];
-  tokens: CustomToken[];
-  plan: Plan;
+/** What the server needs to know about a wallet. Its name stays in the browser. */
+export type WalletRef = Omit<Wallet, "label">;
+
+export interface ReadProblem {
+  /** Null when it affects every wallet. */
+  walletId: number | null;
+  what: string;
+}
+
+export interface Reading {
+  /** Null when nothing could be priced. Incomplete if there are problems. */
   portfolio: Portfolio | null;
-  /** When the last fully successful read finished. */
-  updatedAt: number | null;
-  checking: boolean;
-  /** Reads that failed on the last check; their last good values are shown. */
-  problems: string[];
-  change30d: { usd: number; since: number } | null;
-  alerts: Alert[];
+  problems: ReadProblem[];
 }
 
 export interface HistoryPoint {

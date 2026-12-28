@@ -1,19 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { readingKey, useSaved, type Saved } from "@/lib/client/store";
+import { useChecks } from "@/lib/client/use-checks";
 import { fmtAgo } from "@/lib/format";
-import type { Alert, Dashboard } from "@/lib/types";
+import { change } from "@/lib/history";
 import { Alerts } from "./alerts";
-import { api } from "./api";
 import { FlowOfFunds } from "./flow";
 import { Hero } from "./hero";
 import { HistoryChart } from "./history-chart";
 import { Holdings } from "./holdings";
 import { PlanForm } from "./plan-form";
 import { Positions } from "./positions";
-import { AddWallet, Wallets } from "./wallets";
-
-const POLL_MS = 30_000;
+import { AddWallet, Backup, Wallets } from "./wallets";
 
 function Mark() {
   return (
@@ -25,52 +24,31 @@ function Mark() {
   );
 }
 
-function showInBrowser(alerts: Alert[]) {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  for (const a of alerts) new Notification(a.title, { body: a.message, tag: `crystal-${a.id}` });
+export function DashboardView() {
+  const saved = useSaved();
+  if (!saved) return <p className="p-8 text-sm text-muted">Loading your wallets…</p>;
+  return <Loaded saved={saved} />;
 }
 
-export function DashboardView({ initial, renderedAt }: { initial: Dashboard; renderedAt: number }) {
-  const [data, setData] = useState(initial);
-  const [now, setNow] = useState(renderedAt);
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const lastAlert = useRef(initial.alerts[0]?.id ?? 0);
-
-  const apply = useCallback((next: Dashboard) => {
-    const fresh = next.alerts.filter((a) => a.id > lastAlert.current && a.kind !== "test");
-    lastAlert.current = Math.max(lastAlert.current, next.alerts[0]?.id ?? 0);
-    showInBrowser(fresh);
-    setData(next);
-    setNow(Date.now());
-  }, []);
+function Loaded({ saved }: { saved: Saved }) {
+  const [now, setNow] = useState(() => Date.now());
+  const key = saved.wallets.length ? readingKey(saved) : null;
+  const { checking, error, check, reading } = useChecks(key);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      api<Dashboard>("portfolio").then(
-        (next) => {
-          apply(next);
-          setError(null);
-        },
-        (e: Error) => setError(e.message),
-      );
-    }, POLL_MS);
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
-  }, [apply]);
+  }, []);
 
-  const check = async () => {
-    setChecking(true);
-    setError(null);
-    try {
-      apply(await api<Dashboard>("refresh", "POST"));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setChecking(false);
+  const { wallets, plan } = saved;
+  const last = saved.last?.of === key ? saved.last : null;
+  const problems = reading?.problems ?? [];
+  const portfolio = last?.portfolio ?? reading?.portfolio ?? null;
+  const time = Math.max(now, last?.at ?? 0);
+  const describe = (p: (typeof problems)[number]) => {
+    const wallet = wallets.find((w) => w.id === p.walletId);
+    return wallet ? `${wallet.label}: ${p.what}` : p.what;
   };
-
-  const { portfolio, wallets } = data;
-  const busy = checking || data.checking;
 
   return (
     <div className="mx-auto max-w-[1180px] px-4 pb-24 sm:px-6">
@@ -87,8 +65,8 @@ export function DashboardView({ initial, renderedAt }: { initial: Dashboard; ren
                 </a>
               ))}
             </nav>
-            <button className="btn-quiet ml-auto md:ml-0" onClick={check} disabled={busy}>
-              {busy ? "Checking…" : "Check now"}
+            <button className="btn-quiet ml-auto md:ml-0" onClick={() => check()} disabled={checking}>
+              {checking ? "Checking…" : "Check now"}
             </button>
           </>
         )}
@@ -107,10 +85,11 @@ export function DashboardView({ initial, renderedAt }: { initial: Dashboard; ren
             </h1>
             <p className="mt-4 mb-8 leading-relaxed text-muted">
               Add a public Ethereum or Solana address. Crystal adds up its tokens, loans and liquidity pools, then
-              alerts you when bitcoin drifts from the share you want. It only reads: it never asks for a key and can&apos;t
-              move funds.
+              tells you when bitcoin drifts from the share you want. It never asks for a key and can&apos;t move funds. Your
+              wallets are saved in this browser, not on a server.
             </p>
-            <AddWallet onDone={apply} />
+            <AddWallet />
+            <Backup empty />
           </section>
         ) : (
           <>
@@ -119,38 +98,46 @@ export function DashboardView({ initial, renderedAt }: { initial: Dashboard; ren
                 <span>
                   {wallets.length} {wallets.length === 1 ? "wallet" : "wallets"}
                 </span>
-                <span>{data.updatedAt ? `Updated ${fmtAgo(data.updatedAt, now)}` : "Not fully read yet"}</span>
+                <span>{last ? `Updated ${fmtAgo(last.at, time)}` : "Not fully read yet"}</span>
               </div>
-              {data.problems.length > 0 && (
+              {problems.length > 0 && (
                 <details className="panel mb-8 px-4 py-3 text-sm">
                   <summary className="cursor-pointer">
                     <span className="text-warn">⚠ Some data couldn&apos;t be read.</span>{" "}
-                    <span className="text-muted">Figures may be out of date, and alerts are on hold until it works.</span>
+                    <span className="text-muted">{last ? "Showing the last complete figures." : "Some amounts are missing from these figures."} Alerts are on
+                      hold until it works.</span>
                   </summary>
                   <ul className="mt-3 list-disc space-y-1 pl-5 text-muted">
-                    {data.problems.map((p) => (
-                      <li key={p}>{p}</li>
+                    {problems.map((p) => (
+                      <li key={describe(p)}>{describe(p)}</li>
                     ))}
                   </ul>
                 </details>
               )}
               {portfolio ? (
-                <Hero portfolio={portfolio} plan={data.plan} change={data.change30d} />
+                <Hero
+                  portfolio={portfolio}
+                  plan={plan}
+                  complete={!!last}
+                  change={change(saved.history, portfolio.perWallet, 30, time)}
+                />
               ) : (
-                <p className="text-muted">Reading your wallets for the first time. This can take up to a minute.</p>
+                <p className="text-muted">
+                  {checking ? "Reading your wallets. This can take up to a minute." : "Your wallets haven't been read yet."}
+                </p>
               )}
             </div>
             {portfolio && (
               <>
-                <HistoryChart key={wallets.map((w) => w.id).join()} netWorth={portfolio.netWorth} />
+                <HistoryChart key={`${key}${!!last}`} portfolio={portfolio} history={saved.history} now={time} />
                 <FlowOfFunds portfolio={portfolio} />
-                <Positions portfolio={portfolio} wallets={wallets} minHealth={data.plan.minHealth} />
+                <Positions portfolio={portfolio} wallets={wallets} minHealth={plan.minHealth} />
                 <Holdings portfolio={portfolio} />
               </>
             )}
-            <PlanForm plan={data.plan} onDone={apply} />
-            <Wallets data={data} onDone={apply} />
-            <Alerts alerts={data.alerts} now={now} />
+            <PlanForm plan={plan} />
+            <Wallets saved={saved} perWallet={portfolio?.perWallet ?? {}} />
+            <Alerts alerts={saved.alerts} now={Math.max(time, saved.alerts[0]?.ts ?? 0)} />
           </>
         )}
       </main>
