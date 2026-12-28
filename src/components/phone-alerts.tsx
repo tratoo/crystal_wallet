@@ -64,7 +64,7 @@ export function PhoneAlerts({ saved, now }: { saved: Saved; now: number }) {
           <p className="mt-1 mb-3 leading-relaxed text-muted">
             {status && !status.enabled
               ? "This server isn't set up to send them."
-              : "Get alerts when Crystal is closed. To do that, its server has to store your wallet addresses and plan until you turn this off, and alerts pass through the ntfy app's service. Wallet names stay here."}
+              : "Get alerts when Crystal Wallet is closed. To do that, its server has to store your wallet addresses and plan until you turn this off, and alerts pass through the ntfy app's service. Wallet names stay here."}
           </p>
           {status?.enabled && (
             <button className="btn-quiet" disabled={busy} onClick={() => act(turnOn, "On. Now subscribe in the ntfy app.")}>

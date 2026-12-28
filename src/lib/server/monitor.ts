@@ -8,7 +8,7 @@ const CHECK_EVERY = 5 * 60_000;
 const FAILURES_BEFORE_ALERT = 6;
 const DAY = 86_400_000;
 const GIVE_UP_DELIVERY = DAY;
-/** Someone who hasn't opened Crystal for this long may have lost the browser that can turn alerts off. */
+/** Someone who hasn't opened Crystal Wallet for this long may have lost the browser that can turn alerts off. */
 const FORGET_AFTER = 90 * DAY;
 
 /** Applies one reading to a watch. Exported for tests. */
@@ -30,8 +30,8 @@ export function judge(
           ? [
               {
                 kind: "monitor",
-                title: "Crystal can't check your wallets",
-                message: "Other alerts are on hold until this works again. Open Crystal to see what's failing.",
+                title: "Crystal Wallet can't check your wallets",
+                message: "Other alerts are on hold until this works again. Open Crystal Wallet to see what's failing.",
               },
             ]
           : [],
@@ -47,8 +47,8 @@ async function check(id: string) {
   if (!before) return;
   if (Date.now() - before.seen > FORGET_AFTER) {
     await push(before.config.topic, {
-      title: "Crystal alerts have ended",
-      message: "You haven't opened Crystal for 90 days, so your wallets were removed from its server. Open it to start again.",
+      title: "Crystal Wallet alerts have ended",
+      message: "You haven't opened Crystal Wallet for 90 days, so your wallets were removed from its server. Open it to start again.",
     }).catch(() => {});
     deleteWatch(id);
     return;

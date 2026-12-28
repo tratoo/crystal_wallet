@@ -80,7 +80,7 @@ export function dueAlerts(current: Condition[], previous: AlertState, now: numbe
     alerts.push({
       kind: "range",
       title: `${ranges.length} pools out of range`,
-      message: "These liquidity positions have stopped earning fees. Open Crystal to see which.",
+      message: "These liquidity positions have stopped earning fees. Open Crystal Wallet to see which.",
     });
   }
   return { alerts, state };

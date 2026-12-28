@@ -5,7 +5,7 @@ import { thin, type Snapshot } from "../history";
 import { MAX_TOKENS, MAX_WALLETS, planSchema, tokenSchema, walletRefSchema } from "../schema";
 import type { Alert, CustomToken, Plan, Portfolio, Wallet } from "../types";
 
-/** Everything Crystal knows, kept in this browser only. */
+/** Everything Crystal Wallet knows, kept in this browser only. */
 export interface Saved {
   wallets: Wallet[];
   tokens: CustomToken[];
@@ -138,9 +138,9 @@ export function restore(text: string) {
   try {
     parsed = backupSchema.safeParse(JSON.parse(text));
   } catch {
-    throw new Error("That file isn't a Crystal backup.");
+    throw new Error("That file isn't a Crystal Wallet backup.");
   }
-  if (!parsed.success) throw new Error("That file isn't a Crystal backup.");
+  if (!parsed.success) throw new Error("That file isn't a Crystal Wallet backup.");
   const data = parsed.data;
   update((s) => ({
     ...EMPTY,

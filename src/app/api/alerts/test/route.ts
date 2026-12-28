@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const watch = alertsEnabled() && id ? getWatch(id) : null;
   if (!watch) return fail(404, "Phone alerts aren't on.");
   try {
-    await push(watch.config.topic, { title: "Crystal is connected", message: "Your alerts will arrive here." });
+    await push(watch.config.topic, { title: "Crystal Wallet is connected", message: "Your alerts will arrive here." });
   } catch {
     return fail(502, "The notification service can't be reached. Try again in a minute.");
   }

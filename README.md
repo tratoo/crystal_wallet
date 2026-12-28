@@ -1,4 +1,4 @@
-# Crystal
+# Crystal Wallet
 
 Tracks Ethereum and Solana wallets, including loans and liquidity pools, and tells you when to buy or sell bitcoin to stay on your target share. It only needs public addresses. It never asks for keys and can't move funds.
 
@@ -24,7 +24,7 @@ Wallets, plan, alerts and history are saved in your browser's local storage. Unl
 
 ## iPhone alerts
 
-Optional, and the only part that stores anything on the server: your addresses, added tokens, plan and [ntfy](https://ntfy.sh) topic, but not wallet names. The browser makes a random key that is the only way to change or stop them; the server keeps just its hash. Turning alerts off deletes the data, and so do 90 days without opening Crystal.
+Optional, and the only part that stores anything on the server: your addresses, added tokens, plan and [ntfy](https://ntfy.sh) topic, but not wallet names. The browser makes a random key that is the only way to change or stop them; the server keeps just its hash. Turning alerts off deletes the data, and so do 90 days without opening Crystal Wallet.
 
 The server then checks every five minutes, whether or not the page is open, as long as it's running. If checks fail for half an hour, it tells you.
 

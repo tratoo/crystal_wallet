@@ -84,7 +84,7 @@ function Loaded({ saved }: { saved: Saved }) {
               Know when to <span className="text-btc">buy or sell bitcoin.</span>
             </h1>
             <p className="mt-4 mb-8 leading-relaxed text-muted">
-              Add a public Ethereum or Solana address. Crystal adds up its tokens, loans and liquidity pools, then
+              Add a public Ethereum or Solana address. Crystal Wallet adds up its tokens, loans and liquidity pools, then
               tells you when bitcoin drifts from the share you want. It never asks for a key and can&apos;t move funds. Your
               wallets are saved in this browser, and on a server only if you turn on iPhone alerts.
             </p>
