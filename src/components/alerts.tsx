@@ -4,7 +4,7 @@ import { Section } from "./ui";
 
 export function Alerts({ alerts, now }: { alerts: Alert[]; now: number }) {
   return (
-    <Section id="alerts" title="Alerts" note="Crystal checks every five minutes while this page is open.">
+    <Section id="alerts" title="Alerts" note="Crystal Wallet checks every five minutes while this page is open.">
       {alerts.length === 0 ? (
         <p className="panel px-5 py-8 text-sm text-muted">
           Nothing yet. Trades to make, weak loans and pools that go out of range will show up here.

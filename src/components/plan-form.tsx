@@ -50,7 +50,7 @@ export function PlanForm({ plan }: { plan: Plan }) {
     <Section
       id="plan"
       title="Your plan"
-      note="When bitcoin's share of net worth leaves the band, Crystal works out the trade that puts it back on target."
+      note="When bitcoin's share of net worth leaves the band, Crystal Wallet works out the trade that puts it back on target."
     >
       <form onSubmit={save} className="panel p-5 sm:p-6">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -79,7 +79,7 @@ export function PlanForm({ plan }: { plan: Plan }) {
         <div className="mt-8 border-t border-line pt-6">
           <div className="text-sm">
             <h3>Browser notifications</h3>
-            <p className="mt-1 mb-3 leading-relaxed text-muted">Shown on this device while Crystal is open in a tab.</p>
+            <p className="mt-1 mb-3 leading-relaxed text-muted">Shown on this device while Crystal Wallet is open in a tab.</p>
             {permission === "granted" ? (
               <p className="flex h-10 items-center text-up">● On</p>
             ) : permission === "denied" ? (

@@ -7,7 +7,7 @@ export async function api<T>(path: string, body: unknown): Promise<T> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Can't reach Crystal's server. Check your connection and try again.");
+    throw new Error("Can't reach Crystal Wallet's server. Check your connection and try again.");
   }
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.error ?? "Something went wrong. Try again.");

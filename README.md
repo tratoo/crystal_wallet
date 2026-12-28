@@ -1,4 +1,4 @@
-# Crystal
+# Crystal Wallet
 
 Tracks Ethereum and Solana wallets, including loans and liquidity pools, and tells you when to buy or sell bitcoin to stay on your target share. It only needs public addresses. It never asks for keys and can't move funds.
 

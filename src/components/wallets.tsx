@@ -192,7 +192,7 @@ export function Wallets({ saved, perWallet }: { saved: Saved; perWallet: Record<
         <details className="border-t border-line pt-5 text-sm">
           <summary className="cursor-pointer">Missing a token?</summary>
           <p className="mt-3 max-w-2xl leading-relaxed text-muted">
-            On Ethereum networks Crystal looks for about 20 common tokens per network. Add any others here. On Solana it finds
+            On Ethereum networks Crystal Wallet looks for about 20 common tokens per network. Add any others here. On Solana it finds
             every token by itself; adding one marks it as genuine, so it counts as bitcoin, stablecoin and so on.
           </p>
           {saved.tokens.length > 0 && (
