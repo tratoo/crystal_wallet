@@ -57,6 +57,16 @@ Bitcoin's share is all bitcoin (wrapped, lent, in pools, minus borrowed) divided
 
 If any read fails, the last good figures are shown and alerts wait until a complete check succeeds.
 
+## Sell levels
+
+A guide to selling in steps as bitcoin gets expensive, separate from your target share. It never triggers an alert.
+
+The risk score runs from 0 to 1. It ranks MVRV, MVRV Z-score, supply in profit, the Puell multiple, and price over its 200-day and 200-week averages against their own past, then blends in the Fear & Greed index and price over its long-term trend (15% each). Each day only uses data up to that day. The formula and the sell ladder come from [Bitcoin On-Chain Crystal Ball](https://github.com/pamplona1501/bitcoin_crystal_ball).
+
+The page also shows how selling at these levels compared with holding in past cycles. There have only been a few, so treat it as context and not a forecast.
+
+Data: [Explore21](https://charts.explore21.com) (CC BY 4.0) and [Alternative.me](https://alternative.me/crypto/fear-and-greed-index/), refreshed every six hours.
+
 ## Settings
 
 All optional environment variables:
@@ -74,6 +84,7 @@ The page uses these JSON routes, and an iPhone app can too. These are `POST` and
 - `/api/portfolio`: `{ wallets: [{ id, address, kind }], tokens }` to balances, loans, pools and any problems
 - `/api/history`: `{ range, netWorth, holdings }` to what those holdings were worth in the past
 - `/api/resolve`: `{ address }` to a checked address, from an address or `.eth` name
+- `/api/risk`: no input, to the risk score's history, sell levels and past cycles
 - `/api/token`: `{ chain, address }` to a token's symbol
 
 `/api/alerts` manages iPhone alerts, with `Authorization: Bearer <64 hex characters>`: `GET` for status, `PUT` `{ wallets, tokens, plan, topic }` to start or change, `DELETE` to stop, and `POST /api/alerts/test`.

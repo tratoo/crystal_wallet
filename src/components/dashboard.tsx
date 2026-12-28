@@ -12,6 +12,7 @@ import { HistoryChart } from "./history-chart";
 import { Holdings } from "./holdings";
 import { PlanForm } from "./plan-form";
 import { Positions } from "./positions";
+import { SellLevels } from "./sell-levels";
 import { AddWallet, Backup, Wallets } from "./wallets";
 
 function Mark() {
@@ -59,8 +60,8 @@ function Loaded({ saved }: { saved: Saved }) {
         {wallets.length > 0 && (
           <>
             <nav className="ml-auto hidden gap-6 text-sm text-muted md:flex" aria-label="Sections">
-              {["Positions", "Holdings", "Plan", "Wallets", "Alerts"].map((s) => (
-                <a key={s} href={`#${s.toLowerCase()}`} className="hover:text-ink">
+              {["Positions", "Holdings", "Sell levels", "Plan", "Wallets", "Alerts"].map((s) => (
+                <a key={s} href={`#${s.toLowerCase().replace(" ", "-")}`} className="hover:text-ink">
                   {s}
                 </a>
               ))}
@@ -135,6 +136,10 @@ function Loaded({ saved }: { saved: Saved }) {
                 <Holdings portfolio={portfolio} />
               </>
             )}
+            <SellLevels
+              btc={last && portfolio?.btcPrice ? portfolio.exposure.BTC / portfolio.btcPrice : null}
+              btcPrice={portfolio?.btcPrice ?? null}
+            />
             <PlanForm saved={saved} now={time} />
             <Wallets saved={saved} perWallet={portfolio?.perWallet ?? {}} />
             <Alerts alerts={saved.alerts} now={Math.max(time, saved.alerts[0]?.ts ?? 0)} />
