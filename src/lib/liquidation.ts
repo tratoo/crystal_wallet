@@ -5,6 +5,9 @@ export interface Liquidation {
   collateralUsd: number;
   /** How far the collateral is above that, in percent. */
   dropPct: number;
+  /** Debt as a percentage of collateral, now and where liquidation starts. */
+  borrowedPct: number;
+  limitPct: number;
   /** The one token price that decides it, when there is just one. */
   price: { symbol: string; now: number; at: number } | null;
 }
@@ -34,5 +37,12 @@ export function liquidation(health: number | null, supplied: Leg[], borrowed: Le
   if (held.length === 1 && !stable(held[0]) && owed.length > 0 && owed.every(stable)) price = at(held[0], 1 / health);
   else if (owed.length === 1 && !stable(owed[0]) && held.length > 0 && held.every(stable)) price = at(owed[0], health);
 
-  return { collateralUsd: collateral / health, dropPct: (1 - 1 / health) * 100, price };
+  const borrowedPct = (borrowed.reduce((t, l) => t + l.usd, 0) / collateral) * 100;
+  return {
+    collateralUsd: collateral / health,
+    dropPct: (1 - 1 / health) * 100,
+    borrowedPct,
+    limitPct: borrowedPct * health,
+    price,
+  };
 }

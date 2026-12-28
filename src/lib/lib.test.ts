@@ -165,7 +165,13 @@ describe("liquidation", () => {
   const eth: RawLeg = { priceId: "eth", symbol: "WETH", amount: 10, family: "ETH" };
   it("gives the value and price where bitcoin collateral is liquidated", () => {
     const l = liquidation(2, [leg(btc(1), 50_000)], [leg(usd(20_000), 1)])!;
-    expect(l).toEqual({ collateralUsd: 25_000, dropPct: 50, price: { symbol: "WBTC", now: 50_000, at: 25_000 } });
+    expect(l).toEqual({
+      collateralUsd: 25_000,
+      dropPct: 50,
+      borrowedPct: 40,
+      limitPct: 80,
+      price: { symbol: "WBTC", now: 50_000, at: 25_000 },
+    });
   });
   it("gives a higher price when a volatile token is borrowed against stablecoins", () => {
     expect(liquidation(1.5, [leg(usd(30_000), 1)], [leg(eth, 1500)])!.price!.at).toBe(2250);
