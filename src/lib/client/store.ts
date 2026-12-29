@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import type { AlertState } from "../alerts";
 import { thin, type Snapshot } from "../history";
-import { MAX_TOKENS, MAX_WALLETS, planSchema, tokenSchema, walletRefSchema } from "../schema";
+import { btcCostSchema, MAX_TOKENS, MAX_WALLETS, planSchema, tokenSchema, walletRefSchema } from "../schema";
 import type { Alert, CustomToken, Plan, Portfolio, Wallet } from "../types";
 
 /** Everything Crystal Wallet knows, kept in this browser only. */
@@ -10,6 +10,8 @@ export interface Saved {
   wallets: Wallet[];
   tokens: CustomToken[];
   plan: Plan;
+  /** Average dollars paid per bitcoin, as entered by the user. */
+  btcCost: number | null;
   alerts: Alert[];
   alertState: AlertState;
   history: Snapshot[];
@@ -25,6 +27,7 @@ const EMPTY: Saved = {
   wallets: [],
   tokens: [],
   plan: { active: false, targetPct: 50, bandPct: 5, minTradeUsd: 100, minHealth: 1.5 },
+  btcCost: null,
   alerts: [],
   alertState: {},
   history: [],
@@ -36,6 +39,7 @@ const backupSchema = z.object({
   wallets: z.array(walletRefSchema.and(z.object({ label: z.string().max(60) }))).max(MAX_WALLETS),
   tokens: z.array(tokenSchema).max(MAX_TOKENS),
   plan: planSchema,
+  btcCost: btcCostSchema.nullable().default(null),
   history: z.array(z.object({ ts: z.number(), worth: z.record(z.string(), z.number()) })),
 });
 
@@ -118,12 +122,14 @@ export function addAlerts(s: Saved, alerts: Omit<Alert, "id" | "ts">[], now: num
   return { alerts: [...added.reverse(), ...s.alerts].slice(0, MAX_ALERTS), nextId: s.nextId + alerts.length };
 }
 
+export const saveBtcCost = (btcCost: number | null) => update(() => ({ btcCost }));
+
 export const recordWorth = (s: Saved, worth: Record<number, number>, now: number) =>
   thin([...s.history, { ts: now, worth }], now);
 
 export function backup(): string {
-  const { wallets, tokens, plan, history } = load();
-  return JSON.stringify({ wallets, tokens, plan, history });
+  const { wallets, tokens, plan, btcCost, history } = load();
+  return JSON.stringify({ wallets, tokens, plan, btcCost, history });
 }
 
 export function restore(text: string) {

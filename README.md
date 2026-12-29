@@ -16,7 +16,7 @@ Use `npm run dev` while changing code, `npm test` for the tests, and `npm run ty
 
 ## Where your data lives
 
-Wallets, plan, alerts and history are saved in your browser's local storage. The server reads the blockchain for the addresses the page sends, answers, and stores nothing, so there is no login. It does keep blockchain reads in memory for a minute or so to go easy on the public nodes.
+Wallets, plan, alerts, history and the average price you paid are saved in your browser's local storage. The server reads the blockchain for the addresses the page sends, answers, and stores nothing, so there is no login. It does keep blockchain reads in memory for a minute or so to go easy on the public nodes.
 
 - Wallets are checked every five minutes **while the page is open**.
 - Browsers don't share storage, and clearing site data deletes it. Use **Save backup** and **Restore backup** under Wallets to move or keep your data.
@@ -54,6 +54,8 @@ If any read fails, the last good figures are shown and alerts wait until a compl
 A guide to selling in steps as bitcoin gets expensive, separate from your target share. It never triggers an alert.
 
 The risk score runs from 0 to 1. It ranks MVRV, MVRV Z-score, supply in profit, the Puell multiple, and price over its 200-day and 200-week averages against their own past, then blends in the Fear & Greed index and price over its long-term trend (15% each). Each day only uses data up to that day. The formula and the sell ladder come from [Bitcoin On-Chain Crystal Ball](https://github.com/pamplona1501/bitcoin_crystal_ball).
+
+Enter the average price you paid for your bitcoin to see your gain now and the profit at each level. It stays in your browser. Crystal Wallet can't work it out itself, because a transfer into a wallet doesn't say what the bitcoin cost.
 
 The page also shows how selling at these levels compared with holding in past cycles. There have only been a few, so treat it as context and not a forecast.
 

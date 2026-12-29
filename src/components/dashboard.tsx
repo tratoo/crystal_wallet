@@ -139,6 +139,7 @@ function Loaded({ saved }: { saved: Saved }) {
             <SellLevels
               btc={last && portfolio?.btcPrice ? portfolio.exposure.BTC / portfolio.btcPrice : null}
               btcPrice={portfolio?.btcPrice ?? null}
+              cost={saved.btcCost}
             />
             <PlanForm plan={plan} />
             <Wallets saved={saved} perWallet={portfolio?.perWallet ?? {}} />
