@@ -2,20 +2,24 @@ import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import type { AlertState } from "../alerts";
 import { thin, type Snapshot } from "../history";
-import { MAX_TOKENS, MAX_WALLETS, planSchema, tokenSchema, walletRefSchema } from "../schema";
+import { btcCostSchema, MAX_TOKENS, MAX_WALLETS, planSchema, tokenSchema, walletRefSchema } from "../schema";
 import type { Alert, CustomToken, Plan, Portfolio, Wallet } from "../types";
 
-/** Everything Crystal knows, kept in this browser only. */
+/** Everything Crystal Wallet knows, kept in this browser only. */
 export interface Saved {
   wallets: Wallet[];
   tokens: CustomToken[];
   plan: Plan;
+  /** Average dollars paid per bitcoin, as entered by the user. */
+  btcCost: number | null;
   alerts: Alert[];
   alertState: AlertState;
   history: Snapshot[];
   nextId: number;
   /** The last complete reading, and which wallets and tokens it was for. */
   last: { of: string; at: number; portfolio: Portfolio } | null;
+  /** Set while phone alerts are on. The key is what lets this browser change or stop them. */
+  phone: { key: string; topic: string; synced: string | null } | null;
 }
 
 const KEY = "crystal";
@@ -25,18 +29,25 @@ const EMPTY: Saved = {
   wallets: [],
   tokens: [],
   plan: { active: false, targetPct: 50, bandPct: 5, minTradeUsd: 100, minHealth: 1.5 },
+  btcCost: null,
   alerts: [],
   alertState: {},
   history: [],
   nextId: 1,
   last: null,
+  phone: null,
 };
 
 const backupSchema = z.object({
   wallets: z.array(walletRefSchema.and(z.object({ label: z.string().max(60) }))).max(MAX_WALLETS),
   tokens: z.array(tokenSchema).max(MAX_TOKENS),
   plan: planSchema,
+  btcCost: btcCostSchema.nullable().default(null),
   history: z.array(z.object({ ts: z.number(), worth: z.record(z.string(), z.number()) })),
+  phone: z
+    .object({ key: z.string().regex(/^[0-9a-f]{64}$/), topic: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) })
+    .nullable()
+    .default(null),
 });
 
 let cache: { raw: string | null; value: Saved } | null = null;
@@ -118,12 +129,14 @@ export function addAlerts(s: Saved, alerts: Omit<Alert, "id" | "ts">[], now: num
   return { alerts: [...added.reverse(), ...s.alerts].slice(0, MAX_ALERTS), nextId: s.nextId + alerts.length };
 }
 
+export const saveBtcCost = (btcCost: number | null) => update(() => ({ btcCost }));
+
 export const recordWorth = (s: Saved, worth: Record<number, number>, now: number) =>
   thin([...s.history, { ts: now, worth }], now);
 
 export function backup(): string {
-  const { wallets, tokens, plan, history } = load();
-  return JSON.stringify({ wallets, tokens, plan, history });
+  const { wallets, tokens, plan, btcCost, history, phone } = load();
+  return JSON.stringify({ wallets, tokens, plan, btcCost, history, phone: phone && { key: phone.key, topic: phone.topic } });
 }
 
 export function restore(text: string) {
@@ -131,9 +144,15 @@ export function restore(text: string) {
   try {
     parsed = backupSchema.safeParse(JSON.parse(text));
   } catch {
-    throw new Error("That file isn't a Crystal backup.");
+    throw new Error("That file isn't a Crystal Wallet backup.");
   }
-  if (!parsed.success) throw new Error("That file isn't a Crystal backup.");
+  if (!parsed.success) throw new Error("That file isn't a Crystal Wallet backup.");
   const data = parsed.data;
-  update(() => ({ ...EMPTY, ...data, nextId: Math.max(0, ...data.wallets.map((w) => w.id)) + 1 }));
+  update((s) => ({
+    ...EMPTY,
+    ...data,
+    // Dropping this browser's own key would leave its alerts running with no way to stop them.
+    phone: data.phone ? { ...data.phone, synced: null } : s.phone,
+    nextId: Math.max(0, ...data.wallets.map((w) => w.id)) + 1,
+  }));
 }

@@ -12,6 +12,7 @@ import { HistoryChart } from "./history-chart";
 import { Holdings } from "./holdings";
 import { PlanForm } from "./plan-form";
 import { Positions } from "./positions";
+import { SellLevels } from "./sell-levels";
 import { AddWallet, Backup, Wallets } from "./wallets";
 
 function Mark() {
@@ -59,8 +60,8 @@ function Loaded({ saved }: { saved: Saved }) {
         {wallets.length > 0 && (
           <>
             <nav className="ml-auto hidden gap-6 text-sm text-muted md:flex" aria-label="Sections">
-              {["Positions", "Holdings", "Plan", "Wallets", "Alerts"].map((s) => (
-                <a key={s} href={`#${s.toLowerCase()}`} className="hover:text-ink">
+              {["Positions", "Holdings", "Sell levels", "Plan", "Wallets", "Alerts"].map((s) => (
+                <a key={s} href={`#${s.toLowerCase().replace(" ", "-")}`} className="hover:text-ink">
                   {s}
                 </a>
               ))}
@@ -84,9 +85,9 @@ function Loaded({ saved }: { saved: Saved }) {
               Know when to <span className="text-btc">buy or sell bitcoin.</span>
             </h1>
             <p className="mt-4 mb-8 leading-relaxed text-muted">
-              Add a public Ethereum or Solana address. Crystal adds up its tokens, loans and liquidity pools, then
+              Add a public Ethereum or Solana address. Crystal Wallet adds up its tokens, loans and liquidity pools, then
               tells you when bitcoin drifts from the share you want. It never asks for a key and can&apos;t move funds. Your
-              wallets are saved in this browser, not on a server.
+              wallets are saved in this browser, and on a server only if you turn on iPhone alerts.
             </p>
             <AddWallet />
             <Backup empty />
@@ -135,7 +136,12 @@ function Loaded({ saved }: { saved: Saved }) {
                 <Holdings portfolio={portfolio} />
               </>
             )}
-            <PlanForm plan={plan} />
+            <SellLevels
+              btc={last && portfolio?.btcPrice ? portfolio.exposure.BTC / portfolio.btcPrice : null}
+              btcPrice={portfolio?.btcPrice ?? null}
+              cost={saved.btcCost}
+            />
+            <PlanForm saved={saved} now={time} />
             <Wallets saved={saved} perWallet={portfolio?.perWallet ?? {}} />
             <Alerts alerts={saved.alerts} now={Math.max(time, saved.alerts[0]?.ts ?? 0)} />
           </>

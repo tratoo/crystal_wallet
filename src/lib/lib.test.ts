@@ -3,8 +3,11 @@ import { conditions, dueAlerts } from "./alerts";
 import { clmmPosition } from "./clmm";
 import { familyOfSymbol } from "./families";
 import { change, thin, totals, type Snapshot } from "./history";
+import { liquidation } from "./liquidation";
 import { buildPortfolio } from "./portfolio";
+import { judge } from "./server/monitor";
 import { rebalance } from "./rebalance";
+import { buildRisk, cycles, LADDER, riskName, runningRank, scores, type RiskInput } from "./risk";
 import type { Plan, RawLeg, RawPosition, Wallet } from "./types";
 
 const plan: Plan = { active: true, targetPct: 50, bandPct: 5, minTradeUsd: 100, minHealth: 1.5 };
@@ -156,5 +159,91 @@ describe("history", () => {
     const recent = every5m.map((s) => ({ ...s, ts: s.ts + 19 * DAY }));
     expect(thin(recent, now)).toHaveLength(24);
     expect(thin([{ ts: 0, worth: {} }], now)).toEqual([]);
+  });
+});
+
+describe("server checks", () => {
+  const heavy = build([pos("wallet", [btc(1.4)]), pos("wallet", [usd(30_000)])]);
+  const start = { alertState: {}, failures: 0, pending: [], lastOk: null };
+  const ok = { portfolio: heavy, problems: [] };
+  const broken = { portfolio: heavy, problems: [{ walletId: 1, what: "Aave" }] };
+  it("never suggests a trade from an incomplete reading, and says so once", () => {
+    let state: Parameters<typeof judge>[0] = start;
+    for (let i = 0; i < 5; i++) state = judge(state, plan, broken, i);
+    expect(state.pending).toEqual([]);
+    for (let i = 5; i < 20; i++) state = judge(state, plan, broken, i);
+    expect(state.pending.map((p) => p.kind)).toEqual(["monitor"]);
+    expect(state.lastOk).toBeNull();
+  });
+  it("alerts on a complete one and recovers", () => {
+    const state = judge({ ...start, failures: 9 }, plan, ok, 5);
+    expect(state).toMatchObject({ failures: 0, lastOk: 5 });
+    expect(state.pending[0].title).toBe("Sell 0.4 BTC");
+    expect(judge({ ...state, pending: [] }, plan, ok, 6).pending).toEqual([]);
+  });
+});
+
+describe("liquidation", () => {
+  const leg = (raw: RawLeg, price: number) => ({ ...raw, price, usd: raw.amount * price });
+  const eth: RawLeg = { priceId: "eth", symbol: "WETH", amount: 10, family: "ETH" };
+  it("gives the value and price where bitcoin collateral is liquidated", () => {
+    const l = liquidation(2, [leg(btc(1), 50_000)], [leg(usd(20_000), 1)])!;
+    expect(l).toEqual({
+      collateralUsd: 25_000,
+      dropPct: 50,
+      borrowedPct: 40,
+      limitPct: 80,
+      price: { symbol: "WBTC", now: 50_000, at: 25_000 },
+    });
+  });
+  it("gives a higher price when a volatile token is borrowed against stablecoins", () => {
+    expect(liquidation(1.5, [leg(usd(30_000), 1)], [leg(eth, 1500)])!.price!.at).toBe(2250);
+  });
+  it("gives no single price when several volatile tokens decide it", () => {
+    expect(liquidation(2, [leg(btc(1), 50_000), leg(eth, 1500)], [leg(usd(1), 1)])!.price).toBeNull();
+    expect(liquidation(2, [leg(btc(1), 50_000)], [leg(eth, 1500)])).toMatchObject({ collateralUsd: 25_000, price: null });
+  });
+  it("has no answer without debt, and flags a loan already past the limit", () => {
+    expect(liquidation(null, [leg(btc(1), 50_000)], [])).toBeNull();
+    expect(liquidation(0.9, [leg(btc(1), 50_000)], [leg(usd(1), 1)])!.dropPct).toBeLessThan(0);
+  });
+});
+
+describe("risk", () => {
+  const DAY = 86_400_000;
+  const points = (list: [number, number][]) => list.map(([score, price], i) => ({ ts: i * DAY, score, price }));
+  it("ranks each value only against the past, sharing ties", () => {
+    const values = Array.from({ length: 200 }, (_, i) => i);
+    const ranks = runningRank([...values, 0, NaN, 100.5]);
+    expect(ranks[178]).toBeNaN();
+    expect(ranks[199]).toBe(1);
+    expect(ranks[200]).toBeCloseTo(1.5 / 201);
+    expect(ranks[201]).toBeNaN();
+    expect(ranks[202]).toBeCloseTo(103 / 202);
+    expect(runningRank(values)).toEqual(runningRank([...values, 5000]).slice(0, 200));
+  });
+  it("sells once per level and compares with holding", () => {
+    const [c, now] = cycles(points([[0.1, 100], [0.55, 200], [0.45, 150], [0.52, 180], [0.61, 300], [0.1, 100], [0.3, 120]]));
+    expect(c.reached).toEqual([{ score: 0.5, ts: DAY, price: 200 }, { score: 0.6, ts: 4 * DAY, price: 300 }]);
+    // 4.5% sold at 200 and 13.5% at 300, the rest worth 100.
+    expect(c.vsHoldPct).toBeCloseTo(4.5 + 27);
+    expect(now).toMatchObject({ end: null, reached: [], vsHoldPct: null });
+  });
+  it("has a ladder that sells everything it may, and names every score", () => {
+    expect(LADDER.reduce((t, l) => t + l.sharePct, 0)).toBe(100);
+    expect([0, 0.19, 0.2, 0.6, 0.8, 1].map(riskName)).toEqual(["Very low", "Very low", "Low", "High", "Extreme", "Extreme"]);
+  });
+  it("gives no score while an input is missing, and doesn't rewrite the past", () => {
+    const days: RiskInput[] = Array.from({ length: 1000 }, (_, i) => {
+      const wave = 2 + Math.sin(i / 60) + i / 1000;
+      return { ts: Date.UTC(2015, 0, 1) + i * DAY, price: wave * 1000, mvrv: wave, mvrvZ: wave, supplyInProfit: wave, puell: wave, ma200w: 1000, fearGreed: NaN };
+    });
+    const all = scores(days);
+    // 200 days for the average, then 180 to rank it.
+    expect(all).toHaveLength(1000 - 199 - 179);
+    expect(all.every((p) => p.score >= 0 && p.score <= 1)).toBe(true);
+    expect(scores(days.slice(0, 700))).toEqual(all.slice(0, 700 - 378));
+    expect(scores(days.map((d) => ({ ...d, puell: NaN })))).toEqual([]);
+    expect(buildRisk(days).levels).toHaveLength(LADDER.length);
   });
 });

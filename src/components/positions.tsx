@@ -1,4 +1,6 @@
-import { capitalize, fmtAmount, fmtUsd } from "@/lib/format";
+import type { ReactNode } from "react";
+import { capitalize, fmtAmount, fmtPct, fmtPrice, fmtUsd } from "@/lib/format";
+import { liquidation } from "@/lib/liquidation";
 import type { Leg, Loan, PoolRange, Portfolio, Position, Wallet } from "@/lib/types";
 import { Dot, Section } from "./ui";
 
@@ -18,6 +20,17 @@ function LegRow({ leg, negative }: { leg: Leg; negative?: boolean }) {
   );
 }
 
+function LimitRow({ label, now, children }: { label: string; now?: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-right tabular-nums">
+        {children} {now && <span className="text-muted">(now {now})</span>}
+      </dd>
+    </div>
+  );
+}
+
 function LoanCard({ loan, positions, wallet, minHealth }: {
   loan: Loan;
   positions: Position[];
@@ -31,8 +44,7 @@ function LoanCard({ loan, positions, wallet, minHealth }: {
     h === null ? ["text-muted", ""] : h < 1.1 ? ["text-down", "Close to liquidation"] : h < minHealth ? ["text-warn", "Low"] : ["text-up", "Healthy"];
   const supplied = legs("supplied");
   const borrowed = legs("borrowed");
-  // How far collateral can fall before liquidation, if the debt's value holds.
-  const drop = h !== null && h > 1 ? (1 - 1 / h) * 100 : null;
+  const limit = liquidation(h, supplied, borrowed);
   return (
     <article className="panel p-5">
       <header className="flex items-start justify-between gap-4">
@@ -57,16 +69,39 @@ function LoanCard({ loan, positions, wallet, minHealth }: {
       </div>
       {borrowed.length > 0 && (
         <div className="mt-5 space-y-2">
-          <h4 className="text-sm text-muted">Borrowed</h4>
+          <div className="flex justify-between gap-4 text-sm text-muted">
+            <h4>Borrowed</h4>
+            {limit && (
+              <span className="tabular-nums">
+                <span className="text-ink">{fmtPct(limit.borrowedPct)}</span> of supplied, limit {fmtPct(limit.limitPct)}
+              </span>
+            )}
+          </div>
           {borrowed.map((l) => (
             <LegRow key={l.priceId} leg={l} negative />
           ))}
         </div>
       )}
-      {drop !== null && (
-        <p className="mt-5 border-t border-line pt-4 text-sm text-muted">
-          Liquidation starts if the collateral loses {drop.toFixed(0)}% against the debt.
-        </p>
+      {limit && (
+        <div className="mt-5 border-t border-line pt-4 text-sm">
+          <dl className="space-y-2">
+            <LimitRow label="Liquidated if supplied falls to">
+              {fmtUsd(limit.collateralUsd)}
+            </LimitRow>
+            {limit.price && (
+              <LimitRow label={`At a ${limit.price.symbol} price of`} now={fmtPrice(limit.price.now)}>
+                {fmtPrice(limit.price.at)}
+              </LimitRow>
+            )}
+          </dl>
+          <p className="mt-3 text-muted">
+            {limit.dropPct <= 0
+              ? "This loan can be liquidated now."
+              : limit.price && limit.price.at > limit.price.now
+                ? `Liquidation starts if ${limit.price.symbol} rises about ${(((limit.price.at / limit.price.now) - 1) * 100).toFixed(0)}%.`
+                : `Liquidation starts if the collateral loses about ${limit.dropPct.toFixed(0)}% against the debt.`}
+          </p>
+        </div>
       )}
     </article>
   );

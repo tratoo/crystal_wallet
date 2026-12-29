@@ -150,14 +150,14 @@ export function HistoryChart({ portfolio, history, now }: { portfolio: Portfolio
             {loading
               ? "Loading…"
               : recorded
-                ? "Crystal records your net worth every five minutes while this page is open. The line appears after the second check."
+                ? "Crystal Wallet records your net worth every five minutes while this page is open. The line appears after the second check."
                 : (result?.error ?? "There are no past prices for these holdings.")}
           </p>
         )}
       </div>
       <p className="mt-4 border-t border-line pt-4 text-sm text-muted">
         {recorded
-          ? "What your wallets were actually worth each time Crystal checked. Adding a wallet shows up as a jump."
+          ? "What your wallets were actually worth each time Crystal Wallet checked. Adding a wallet shows up as a jump."
           : "What the holdings and debts you have today would have been worth at past prices. Your real balance was different if you traded or moved funds."}
       </p>
     </section>

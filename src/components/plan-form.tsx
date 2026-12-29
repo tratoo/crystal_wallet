@@ -3,7 +3,8 @@
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { savePlan } from "@/lib/client/use-checks";
 import { planSchema } from "@/lib/schema";
-import type { Plan } from "@/lib/types";
+import type { Saved } from "@/lib/client/store";
+import { PhoneAlerts } from "./phone-alerts";
 import { Section } from "./ui";
 
 const FIELDS = [
@@ -16,7 +17,31 @@ const FIELDS = [
 const noChange = () => () => {};
 const permissionNow = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
-export function PlanForm({ plan }: { plan: Plan }) {
+function BrowserAlerts() {
+  const [asked, setAsked] = useState<string | null>(null);
+  const initialPermission = useSyncExternalStore(noChange, permissionNow, () => "unsupported");
+  const permission = asked ?? initialPermission;
+  return (
+    <div className="text-sm">
+      <h3>Browser alerts</h3>
+      <p className="mt-1 mb-3 leading-relaxed text-muted">Shown on this device while Crystal Wallet is open in a tab.</p>
+      {permission === "granted" ? (
+        <p className="flex h-10 items-center text-up">● On</p>
+      ) : permission === "denied" ? (
+        <p className="flex h-10 items-center text-muted">Blocked. Allow them in your browser&apos;s site settings.</p>
+      ) : permission === "unsupported" ? (
+        <p className="flex h-10 items-center text-muted">This browser doesn&apos;t support them.</p>
+      ) : (
+        <button type="button" className="btn-quiet" onClick={async () => setAsked(await Notification.requestPermission())}>
+          Turn on
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function PlanForm({ saved, now }: { saved: Saved; now: number }) {
+  const { plan } = saved;
   const [form, setForm] = useState(() => ({
     targetPct: String(plan.targetPct),
     bandPct: String(plan.bandPct),
@@ -24,9 +49,6 @@ export function PlanForm({ plan }: { plan: Plan }) {
     minHealth: String(plan.minHealth),
   }));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const [asked, setAsked] = useState<string | null>(null);
-  const initialPermission = useSyncExternalStore(noChange, permissionNow, () => "unsupported");
-  const permission = asked ?? initialPermission;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -50,7 +72,7 @@ export function PlanForm({ plan }: { plan: Plan }) {
     <Section
       id="plan"
       title="Your plan"
-      note="When bitcoin's share of net worth leaves the band, Crystal works out the trade that puts it back on target."
+      note="When bitcoin's share of net worth leaves the band, Crystal Wallet works out the trade that puts it back on target."
     >
       <form onSubmit={save} className="panel p-5 sm:p-6">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -76,24 +98,6 @@ export function PlanForm({ plan }: { plan: Plan }) {
           ))}
         </div>
 
-        <div className="mt-8 border-t border-line pt-6">
-          <div className="text-sm">
-            <h3>Browser notifications</h3>
-            <p className="mt-1 mb-3 leading-relaxed text-muted">Shown on this device while Crystal is open in a tab.</p>
-            {permission === "granted" ? (
-              <p className="flex h-10 items-center text-up">● On</p>
-            ) : permission === "denied" ? (
-              <p className="flex h-10 items-center text-muted">Blocked. Allow them in your browser&apos;s site settings.</p>
-            ) : permission === "unsupported" ? (
-              <p className="flex h-10 items-center text-muted">This browser doesn&apos;t support them.</p>
-            ) : (
-              <button type="button" className="btn-quiet" onClick={async () => setAsked(await Notification.requestPermission())}>
-                Turn on
-              </button>
-            )}
-          </div>
-        </div>
-
         <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-6">
           <button className="btn-main">Save plan</button>
           <span role="status" className={`text-sm ${status?.ok ? "text-up" : "text-down"}`}>
@@ -101,6 +105,10 @@ export function PlanForm({ plan }: { plan: Plan }) {
           </span>
         </div>
       </form>
+      <div className="panel mt-4 grid gap-8 p-5 sm:p-6 md:grid-cols-2">
+        <PhoneAlerts saved={saved} now={now} />
+        <BrowserAlerts />
+      </div>
     </Section>
   );
 }

@@ -158,3 +158,13 @@ export interface HistoryPoint {
   ts: number;
   value: number;
 }
+
+export interface PhoneStatus {
+  /** Whether this server offers phone alerts at all. */
+  enabled: boolean;
+  /** Address of the notification service it uses. */
+  ntfy: string;
+  watching: boolean;
+  lastOk: number | null;
+  failing: boolean;
+}

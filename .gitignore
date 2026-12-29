@@ -10,7 +10,7 @@
 !.yarn/releases
 !.yarn/versions
 
-# wallet addresses, plan and history
+# phone alerts: wallet addresses and plans
 /data/
 
 # testing
