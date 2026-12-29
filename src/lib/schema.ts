@@ -18,6 +18,11 @@ export const tokenSchema = z
 export const walletsSchema = z.array(walletRefSchema).max(MAX_WALLETS, `You can track up to ${MAX_WALLETS} wallets.`);
 export const tokensSchema = z.array(tokenSchema).max(MAX_TOKENS, `You can add up to ${MAX_TOKENS} tokens.`);
 
+export const btcCostSchema = z
+  .number("Enter a price in dollars.")
+  .positive("Enter a price above zero.")
+  .max(100_000_000, "That price looks too high.");
+
 export const planSchema = z.object({
   active: z.boolean(),
   targetPct: z.number().min(0, "The target can't be negative.").max(100, "The target can't be over 100%."),
