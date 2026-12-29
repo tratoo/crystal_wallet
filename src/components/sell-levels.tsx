@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmtBtc, fmtPrice, fmtUsd, fmtUsdShort } from "@/lib/format";
+import { saveBtcCost } from "@/lib/client/store";
+import { fmtBtc, fmtPct, fmtPrice, fmtUsd, fmtUsdShort } from "@/lib/format";
 import { KEEP_PCT, LADDER, riskName, type Reached, type Risk, type RiskPoint } from "@/lib/risk";
+import { btcCostSchema } from "@/lib/schema";
 import { api } from "./api";
 import { Section } from "./ui";
 
@@ -54,8 +56,11 @@ function Chart({ title, children }: { title: ReactNode; children: ReactNode }) {
   );
 }
 
-function Charts({ risk }: { risk: Risk }) {
+function Charts({ risk, cost }: { risk: Risk; cost: number | null }) {
   const { points } = risk;
+  const prices = points.map((p) => p.price).concat(cost ?? []);
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
   const sold = risk.cycles.flatMap((c) => c.reached);
   const margin = { top: 8, right: 0, bottom: 0, left: 0 };
   return (
@@ -65,6 +70,7 @@ function Charts({ risk }: { risk: Risk }) {
           <>
             Bitcoin price. <span className="mx-1 inline-block size-2 rounded-full bg-ink" aria-hidden /> marks the first day each sell level was
             reached.
+            {cost !== null && " The dashed line is the average price you paid."}
           </>
         }
       >
@@ -77,8 +83,8 @@ function Charts({ risk }: { risk: Risk }) {
                 orientation="right"
                 width={52}
                 scale="log"
-                domain={["dataMin", "dataMax"]}
-                ticks={[1000, 10_000, 100_000]}
+                domain={[low, high]}
+                ticks={[1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 10_000_000].filter((t) => t >= low && t <= high)}
                 tickFormatter={fmtUsdShort}
                 tick={TICK}
                 axisLine={false}
@@ -86,6 +92,7 @@ function Charts({ risk }: { risk: Risk }) {
               />
               <Tooltip cursor={{ stroke: "#707070" }} content={PointTip} />
               <Line dataKey="price" stroke="var(--btc)" strokeWidth={2} dot={false} isAnimationActive={false} activeDot={{ r: 4, stroke: "#161616", strokeWidth: 2 }} />
+              {cost !== null && <ReferenceLine y={cost} stroke="#efefef" strokeDasharray="4 4" />}
               {sold.map((r) => (
                 <ReferenceDot key={`${r.ts}-${r.score}`} x={r.ts} y={r.price} r={4.5} fill="#efefef" stroke="#161616" strokeWidth={2} />
               ))}
@@ -124,7 +131,97 @@ function Charts({ risk }: { risk: Risk }) {
 
 const when = (r: Reached) => `${month(r.ts)} at ${fmtPrice(r.price)}`;
 
-function Levels({ risk, btc, btcPrice }: { risk: Risk; btc: number | null; btcPrice: number | null }) {
+/** Gain or loss in dollars, with a sign so it doesn't rely on color. */
+function Gain({ usd }: { usd: number }) {
+  return (
+    <span className={usd >= 0 ? "text-up" : "text-down"}>
+      {usd >= 0 ? "+" : ""}
+      {fmtUsd(usd)}
+    </span>
+  );
+}
+
+function AveragePrice({ btc, btcPrice, cost }: { btc: number | null; btcPrice: number | null; cost: number | null }) {
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = String(new FormData(event.currentTarget).get("cost")).trim();
+    const parsed = btcCostSchema.nullable().safeParse(text ? Number(text) : null);
+    if (!parsed.success) return setError(parsed.error.issues[0].message);
+    try {
+      saveBtcCost(parsed.data);
+      setError(null);
+      setEditing(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  if (cost === null || editing) {
+    return (
+      <form onSubmit={save} noValidate className="text-sm">
+        <label htmlFor="btc-cost" className="text-muted">
+          Average price you paid per bitcoin
+        </label>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-muted">$</span>
+          <input
+            id="btc-cost"
+            name="cost"
+            className="field max-w-32"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            defaultValue={cost ?? ""}
+            aria-describedby="btc-cost-note"
+          />
+          <button className="btn-quiet">Save</button>
+          {editing && (
+            <button type="button" className="btn-quiet" onClick={() => (setEditing(false), setError(null))}>
+              Cancel
+            </button>
+          )}
+        </div>
+        <p id="btc-cost-note" className="mt-2 text-muted">
+          {editing ? "Leave it empty to remove it." : "Shows your gain now and at each level. Saved only in this browser."}
+        </p>
+        {error && (
+          <p role="alert" className="mt-1 text-down">
+            {error}
+          </p>
+        )}
+      </form>
+    );
+  }
+  const changePct = btcPrice ? (btcPrice / cost - 1) * 100 : null;
+  return (
+    <div>
+      <div className="text-sm text-muted">Average price you paid</div>
+      <div className="mt-1 flex items-center gap-3 text-2xl">
+        {fmtPrice(cost)}
+        <button className="text-sm text-muted underline underline-offset-4 hover:text-ink" onClick={() => setEditing(true)}>
+          Change<span className="sr-only"> average price</span>
+        </button>
+      </div>
+      {btcPrice && changePct !== null && (
+        <p className="mt-1 text-sm text-muted">
+          Bitcoin is {fmtPrice(btcPrice)}, {fmtPct(Math.abs(changePct))} {changePct < 0 ? "below" : "above"} that.
+          {btc && (
+            <>
+              {" "}
+              <Gain usd={btc * (btcPrice - cost)} /> on your {fmtBtc(btc)} BTC.
+            </>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Levels({ risk, btc, cost }: { risk: Risk; btc: number | null; cost: number | null }) {
+  const showGain = btc !== null && cost !== null;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -133,12 +230,14 @@ function Levels({ risk, btc, btcPrice }: { risk: Risk; btc: number | null; btcPr
             <th className="py-3 pr-3 text-left font-normal">Score</th>
             <th className="px-3 py-3 text-right font-normal">Sell</th>
             <th className="px-3 py-3 text-right font-normal">Estimated price</th>
+            {showGain && <th className="hidden px-3 py-3 text-right font-normal sm:table-cell">Profit</th>}
             <th className="hidden py-3 pl-3 text-right font-normal sm:table-cell">Last reached</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line tabular-nums">
           {risk.levels.map((l) => {
             const share = (l.sharePct * (100 - KEEP_PCT)) / 100;
+            const gain = showGain && l.price ? <Gain usd={((btc * share) / 100) * (l.price.mid - cost)} /> : null;
             return (
               <tr key={l.score} className="align-top">
                 <td className="py-3 pr-3">
@@ -147,11 +246,12 @@ function Levels({ risk, btc, btcPrice }: { risk: Risk; btc: number | null; btcPr
                 </td>
                 <td className="px-3 py-3 text-right">
                   {btc ? `${fmtBtc((btc * share) / 100)} BTC` : `${share}%`}
-                  {btc && btcPrice ? (
+                  {btc ? (
                     <div className="text-muted">
-                      {share}%, {fmtUsd(((btc * share) / 100) * (l.price?.mid ?? btcPrice))}
+                      {share}%{l.price && `, ${fmtUsd(((btc * share) / 100) * l.price.mid)}`}
                     </div>
                   ) : null}
+                  {gain && <div className="sm:hidden">{gain}</div>}
                 </td>
                 <td className="px-3 py-3 text-right">
                   {l.price ? (
@@ -165,6 +265,7 @@ function Levels({ risk, btc, btcPrice }: { risk: Risk; btc: number | null; btcPr
                     <span className="text-muted">Too few cases</span>
                   )}
                 </td>
+                {showGain && <td className="hidden px-3 py-3 text-right sm:table-cell">{gain}</td>}
                 <td className="hidden py-3 pl-3 text-right text-muted sm:table-cell">{l.last ? when(l.last) : "Never"}</td>
               </tr>
             );
@@ -204,7 +305,17 @@ function Record({ risk }: { risk: Risk }) {
   );
 }
 
-export function SellLevels({ btc, btcPrice }: { /** Null when not everything could be read. */ btc: number | null; btcPrice: number | null }) {
+export function SellLevels({
+  btc,
+  btcPrice,
+  cost,
+}: {
+  /** Null when not everything could be read. */
+  btc: number | null;
+  btcPrice: number | null;
+  /** Average price paid, if the user entered one. */
+  cost: number | null;
+}) {
   const [risk, setRisk] = useState<Risk | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -237,52 +348,59 @@ export function SellLevels({ btc, btcPrice }: { /** Null when not everything cou
       title="Sell levels"
       note="When bitcoin has looked expensive before, and how much to sell in steps if it does again. This is a guide, separate from your target share and its alerts."
     >
-      {!risk || !now ? (
-        <p className="panel p-5 text-sm text-muted">{error ?? "Loading the risk score…"}</p>
-      ) : (
-        <div className="panel space-y-6 p-5 sm:p-6">
-          <div>
-            <div className="text-sm text-muted">Bitcoin risk score, {day(now.ts)}</div>
-            <div className="mt-1 text-2xl">
-              {now.score.toFixed(2)} <span className="text-muted">of 1, {riskName(now.score).toLowerCase()}</span>
+      <div className="panel space-y-6 p-5 sm:p-6">
+        <div className="grid gap-6 sm:grid-cols-2">
+          {risk && now ? (
+            <div>
+              <div className="text-sm text-muted">Bitcoin risk score, {day(now.ts)}</div>
+              <div className="mt-1 text-2xl">
+                {now.score.toFixed(2)} <span className="text-muted">of 1, {riskName(now.score).toLowerCase()}</span>
+              </div>
+              {next && (
+                <p className="mt-1 text-sm text-muted">
+                  Next sell level: {next.score.toFixed(2)}
+                  {next.price && `, estimated around ${rough(next.price.mid)}`}.
+                </p>
+              )}
             </div>
-            {next && (
-              <p className="mt-1 text-sm text-muted">
-                Next sell level: {next.score.toFixed(2)}
-                {next.price && `, estimated around ${rough(next.price.mid)}`}.
-              </p>
-            )}
-          </div>
-          <Charts risk={risk} />
-          <div>
-            <Levels risk={risk} btc={held} btcPrice={btcPrice} />
-            <p className="mt-3 max-w-2xl text-sm text-muted">
-              {held
-                ? `Amounts are shares of the ${fmtBtc(held)} BTC you have now, including loans and pools, valued at the estimated price. `
-                : "Percentages are shares of your bitcoin. "}
-              The last {KEEP_PCT}% is never sold. Estimated prices come from how far bitcoin had risen from its one-year low when it reached each
-              score before. They&apos;re rough and move over time.
-            </p>
-          </div>
-          <Record risk={risk} />
-          <p className="text-sm text-muted">
-            The score ranks six price and on-chain measures, market mood and the long-term trend against their own past. Data:{" "}
-            <a className="underline underline-offset-4 hover:text-ink" href="https://charts.explore21.com" target="_blank" rel="noreferrer">
-              Explore21
-            </a>{" "}
-            (CC BY 4.0) and{" "}
-            <a
-              className="underline underline-offset-4 hover:text-ink"
-              href="https://alternative.me/crypto/fear-and-greed-index/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Alternative.me
-            </a>
-            .
-          </p>
+          ) : (
+            <p className="text-sm text-muted">{error ?? "Loading the risk score…"}</p>
+          )}
+          <AveragePrice btc={held} btcPrice={btcPrice} cost={cost} />
         </div>
-      )}
+        {risk && (
+          <>
+            <Charts risk={risk} cost={cost} />
+            <div>
+              <Levels risk={risk} btc={held} cost={cost} />
+              <p className="mt-3 max-w-2xl text-sm text-muted">
+                {held
+                  ? `Amounts are shares of the ${fmtBtc(held)} BTC you have now, including loans and pools, valued at the estimated price. ${cost === null ? "" : "Profit is against the average price you paid, before fees and taxes. "}`
+                  : "Percentages are shares of your bitcoin. "}
+                The last {KEEP_PCT}% is never sold. Estimated prices come from how far bitcoin had risen from its one-year low when it reached each
+                score before. They&apos;re rough and move over time.
+              </p>
+            </div>
+            <Record risk={risk} />
+            <p className="text-sm text-muted">
+              The score ranks six price and on-chain measures, market mood and the long-term trend against their own past. Data:{" "}
+              <a className="underline underline-offset-4 hover:text-ink" href="https://charts.explore21.com" target="_blank" rel="noreferrer">
+                Explore21
+              </a>{" "}
+              (CC BY 4.0) and{" "}
+              <a
+                className="underline underline-offset-4 hover:text-ink"
+                href="https://alternative.me/crypto/fear-and-greed-index/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Alternative.me
+              </a>
+              .
+            </p>
+          </>
+        )}
+      </div>
     </Section>
   );
 }
